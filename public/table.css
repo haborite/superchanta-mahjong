@@ -1,0 +1,199 @@
+/* スーパーチャンタ麻雀：対局画面の卓。座標と見た目は盾麻雀（public/css/style.css）の卓を流用している。 */
+
+#game { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #071b18; }
+[hidden] { display: none !important; }
+
+#topbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+  padding: 6px 12px; background: rgba(0,0,0,.35); border-bottom: 1px solid #23463f;
+  font-size: .85em;
+}
+.round-info { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.round-label { font-size: 1.15em; font-weight: bold; color: #d7f7ef; }
+.end-label { color: var(--accent); }
+.open-waits { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; --tw: 20px; }
+.open-waits .entry { display: flex; gap: 6px; align-items: center; color: #f0b7ea; }
+.toggles { margin-left: auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.toggles input { accent-color: #68c4ad; }
+
+#table-holder { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#table-wrap {
+  position: absolute; left: 50%; top: 50%;
+  width: 900px; height: 800px; overflow: hidden;
+  transform: translate(-50%, -50%) scale(var(--table-scale, 1));
+  background:
+    radial-gradient(circle at center, rgba(96,186,169,.16) 0 13%, transparent 14%),
+    radial-gradient(ellipse at center, #166a5d 0%, #0d574e 56%, #073c37 100%);
+  border: 2px solid #3b8e80;
+  box-shadow: inset 0 0 70px rgba(0,0,0,.38), 0 12px 40px rgba(0,0,0,.5);
+  font-size: 15px;
+  --tw: 28px; --th: 38px;
+}
+#table-wrap .tile { border-radius: 2px; border-color: #888; background: #f5f0e0; }
+#table-wrap .tile.back { background: #315f86; border-color: #244d70; }
+
+.player-area { position: absolute; z-index: 3; pointer-events: none; }
+.player-area .tile.clickable { pointer-events: auto; }
+.area-top { inset: 0 0 auto 0; height: 184px; }
+.area-left { inset: 0 auto 0 0; width: 240px; }
+.area-right { inset: 0 0 0 auto; width: 240px; }
+.area-me { inset: auto 0 0 0; height: 180px; }
+
+/* ===== 中央 ===== */
+#center {
+  position: absolute; left: 360px; top: 310px; z-index: 2;
+  width: 180px; height: 180px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, rgba(9,34,31,.96), rgba(18,58,52,.96));
+  border: 1px solid rgba(130,210,195,.55); border-radius: 2px;
+  box-shadow: inset 0 0 20px rgba(0,0,0,.42), 0 2px 8px rgba(0,0,0,.35);
+}
+#round-info { color: #f0e5a4; font-size: 1.12em; font-weight: bold; letter-spacing: .1em; }
+#counter-info { display: flex; gap: 8px; margin-top: 3px; color: #a9cfc7; font-size: .7em; }
+#remaining-info { margin-top: 3px; color: #b6ddd4; font-size: .76em; }
+#dora-area { margin-top: 5px; text-align: center; }
+.dora-label { margin-bottom: 3px; color: #80b8ac; font-size: .62em; }
+#dora-indicators { justify-content: center; flex-wrap: nowrap; gap: 2px; --tw: 22px; --th: 30px; }
+
+/* 名前と点数は中央パネルの四辺に置く */
+.score-panel {
+  position: absolute; z-index: 4; display: flex; align-items: center; justify-content: center;
+  color: #d8ebe6; font-size: .72em; white-space: nowrap; pointer-events: none;
+}
+.score-panel-horizontal { width: 166px; height: 22px; gap: 4px; }
+.score-panel-top { left: 367px; top: 314px; transform: rotate(180deg); }
+.score-panel-bottom { left: 367px; top: 466px; }
+.score-panel-vertical { width: 150px; height: 22px; gap: 4px; }
+.score-panel-left { left: 296px; top: 389px; transform: rotate(90deg); }
+.score-panel-right { left: 454px; top: 389px; transform: rotate(-90deg); }
+.player-label {
+  max-width: 100px; overflow: hidden; padding: 1px 2px;
+  color: #9fcfc4; font-size: .82em; text-overflow: ellipsis;
+}
+.player-label.current-turn { color: #ffee55; font-weight: bold; }
+.player-score { padding: 1px 2px; color: #fff; font-size: 1.12em; font-weight: bold; }
+.player-score.minus { color: #ff9c9c; }
+.score-mark { font-weight: bold; }
+.score-mark.riichi { color: #ff675d; }
+.score-mark.open { color: #f07ce4; }
+.score-mark.top { color: #ffd34d; }
+.score-mark.offline { color: #b0b0b0; }
+
+/* ===== 河：6枚ずつの行。立直宣言牌は横向きで、行の幅だけが伸びる ===== */
+.center-discards {
+  position: absolute; z-index: 2; width: 178px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.river-row { display: flex; gap: 2px; align-items: flex-end; height: 38px; }
+#center-discards-me { left: 361px; top: 492px; }
+/* 対面は下端をそろえ、上（外側）へ伸ばす */
+#center-discards-top { left: 361px; bottom: 492px; transform: rotate(180deg); }
+#center-discards-left { left: 358px; top: 311px; transform: rotate(90deg); transform-origin: top left; }
+#center-discards-right { left: 542px; top: 489px; transform: rotate(-90deg); transform-origin: top left; }
+.center-discards .tile.last-discard { outline: 2px solid var(--accent); outline-offset: 0; }
+.center-discards .tile.riichi-discard { box-shadow: 0 0 5px rgba(227,109,99,.8); border-color: #e36d63; }
+
+/* ===== 手牌 ===== */
+.hand-row { display: flex; align-items: flex-end; gap: 2px; }
+#hand-top {
+  position: absolute; top: 7px; right: 258px;
+  display: flex; flex-direction: row-reverse; gap: 1px;
+}
+#hand-top .tile { transform: rotate(180deg); }
+#hand-left {
+  position: absolute; left: 10px; top: 205px;
+  display: flex; flex-direction: column; gap: 0;
+}
+#hand-left .tile { margin-block: -5px; transform: rotate(90deg); }
+#hand-right {
+  position: absolute; right: 10px; bottom: 205px;
+  display: flex; flex-direction: column-reverse; gap: 0;
+}
+#hand-right .tile { margin-block: -5px; transform: rotate(-90deg); }
+#hand-top .tile.drawn { margin-right: 8px; }
+#hand-left .tile.drawn { margin-top: 3px; }
+#hand-right .tile.drawn { margin-bottom: 3px; }
+/* オープン立直者の手牌 */
+.opponent-hand.open-hand .tile { box-shadow: 0 0 0 2px #e05bd0; }
+
+#my-hand {
+  position: absolute; bottom: 8px; left: 184px;
+  display: block; width: max-content; --tw: 36px; --th: 50px;
+}
+#my-hand-tiles { display: flex; gap: 2px; flex-wrap: nowrap; }
+.drawn-tile { position: absolute; left: calc(100% + 8px); bottom: 0; }
+#my-hand .tile.clickable { pointer-events: auto; cursor: pointer; transition: transform .1s; }
+#my-hand .tile.clickable:hover { transform: translateY(-6px); box-shadow: 1px 7px 8px rgba(0,0,0,.5); }
+#my-hand .tile.dim { opacity: .38; }
+#my-hand .tile.selectable-riichi { outline: 2px solid var(--accent); outline-offset: -1px; }
+#my-hand .tile.selectable-shield { outline: 2px solid #46d5ff; outline-offset: -1px; }
+
+/* ===== 盾牌スペース ===== */
+.shield-row, .shield-col {
+  display: flex; align-items: center; justify-content: center; gap: 4px; padding: 3px;
+  background: rgba(4,24,23,.42); border: 1px solid rgba(133,190,180,.24);
+  box-shadow: inset 0 1px 4px rgba(0,0,0,.34);
+}
+.shield-row:empty, .shield-col:empty { display: none; }
+/* 他家の盾牌スペースは枠ごと回す（空の枠も牌と同じ向きになる） */
+#shields-top { position: absolute; top: 108px; left: 50%; transform: translateX(-50%) rotate(180deg); }
+#shields-left { position: absolute; left: 149px; top: 50%; transform: translate(-50%, -50%) rotate(90deg); }
+#shields-right { position: absolute; right: 149px; top: 50%; transform: translate(50%, -50%) rotate(-90deg); }
+#shields-me { position: absolute; left: 184px; bottom: 70px; --tw: 36px; --th: 50px; }
+#shields-me::before { content: "盾"; color: #8ab9af; font-size: .7em; margin-right: 2px; }
+#shields-me.clickable { pointer-events: auto; cursor: pointer; border-color: #5aa0d8; }
+#shields-me.clickable:hover { background: rgba(70,160,220,.22); }
+#shields-me.armed { background: rgba(70,170,240,.32); border-color: #9fd4ff; box-shadow: 0 0 10px rgba(110,190,255,.8); }
+#shields-me.armed .shield-empty { border-style: solid !important; border-color: #9fd4ff !important; }
+.tile.shield-empty { background: rgba(255,255,255,.04) !important; border: 1px dashed #5aa0d8 !important; box-shadow: none; }
+.tile.shield-tile { border-color: #d99a47 !important; box-shadow: 0 0 5px rgba(231,164,75,.7); }
+
+/* ===== 副露 ===== */
+.melds-row, .melds-col { display: flex; gap: 4px; align-items: flex-end; pointer-events: none; }
+.meld-slot { position: relative; flex: 0 0 auto; }
+.meld {
+  display: flex; align-items: flex-end; gap: 1px; padding: 2px;
+  width: max-content; background: rgba(0,0,0,.24);
+  border: 1px solid rgba(155,196,187,.16); border-radius: 2px;
+}
+.meld .stack { display: flex; flex-direction: column; gap: 0; }
+#melds-top { position: absolute; top: 48px; left: 22px; flex-direction: row; align-items: flex-start; }
+#melds-top .meld { transform: rotate(180deg); }
+#melds-left { position: absolute; left: 51px; bottom: 18px; flex-direction: column-reverse; align-items: flex-start; }
+#melds-right { position: absolute; right: 51px; top: 18px; flex-direction: column; align-items: flex-end; }
+#melds-left .meld-slot, #melds-right .meld-slot { width: 46px; height: 136px; }
+#melds-left .meld, #melds-right .meld { position: absolute; left: 50%; top: 50%; }
+#melds-left .meld { transform: translate(-50%, -50%) rotate(90deg); }
+#melds-right .meld { transform: translate(-50%, -50%) rotate(-90deg); }
+#melds-me { position: absolute; right: 14px; bottom: 8px; flex-direction: row-reverse; --tw: 34px; --th: 46px; }
+
+/* ===== 操作パネル（右下） ===== */
+#action-panel {
+  position: absolute; right: 12px; bottom: 66px; z-index: 10;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  max-width: 430px; padding: 4px 8px;
+  background: rgba(5,30,27,.78); border: 1px solid rgba(125,185,174,.28);
+}
+#action-panel .action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+#action-panel .action-buttons .btn { padding: 6px 12px; font-size: .85em; }
+#action-panel .btn .tile-row { --tw: 18px; --th: 24px; }
+#action-panel .action-hint { color: #b7d0cb; font-size: .72em; text-align: right; }
+#action-panel .timer { font-size: .8em; padding: 2px 8px; min-width: 70px; }
+/* 自動操作オプションは卓の外、手牌の下の帯に置く（打牌時にマウスの近くに来ないように） */
+.opt-panel {
+  flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px;
+  padding: 4px 12px; background: rgba(0,0,0,.35); border-top: 1px solid #23463f;
+  color: #cfe3de; font-size: .8em;
+}
+.opt-panel label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
+.opt-panel input { accent-color: #68c4ad; margin: 0; }
+.my-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: .75em; color: #b7d0cb; --tw: 18px; --th: 24px; }
+.my-status:empty { display: none; }
+.my-status .tenpai { color: #6fe0b4; font-weight: bold; }
+.my-status .furiten { color: #ff8a8a; font-weight: bold; }
+.my-status .waits { display: inline-flex; gap: 4px; align-items: center; }
+
+/* ---------- 和了済み（局が続くとき） ---------- */
+.score-mark.won { color: #ff4d6d; }
+.opponent-hand.won-hand .tile, #my-hand.won-hand .tile { box-shadow: 0 0 0 2px #ff4d6d; }
+.opponent-hand.won-hand .tile.win-highlight, #my-hand.won-hand .tile.win-highlight { outline: 3px solid #ff4d6d; }

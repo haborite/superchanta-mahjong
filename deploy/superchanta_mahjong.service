@@ -1,0 +1,19 @@
+[Unit]
+Description=Super Chanta Mahjong Game Server
+After=network.target
+
+[Service]
+Type=simple
+User=korintje
+WorkingDirectory=/home/korintje/app/superchanta-mahjong
+
+ExecStart=/usr/local/bin/npm start
+
+Restart=always
+RestartSec=5
+
+Environment=NODE_ENV=production
+Environment=PORT=8791
+
+[Install]
+WantedBy=multi-user.target

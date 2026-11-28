@@ -1,0 +1,252 @@
+/* スーパーチャンタ麻雀 (Super Chanta) — 基本部分は裸雀と共通 */
+:root {
+  --bg: #0b1f1c;
+  --felt: #12443b;
+  --felt-dark: #0d342d;
+  --panel: #1d3a35;
+  --panel-border: #4d7d74;
+  --text: #f1f7f5;
+  --muted: #a9c3bd;
+  --accent: #ffd34d;
+  --me: #3aa0ff;
+  --me-bg: rgba(58, 160, 255, .18);
+  --opp: #ff8a3d;
+  --opp-bg: rgba(255, 138, 61, .18);
+  --win: #ff4d6d;
+  --tile-hand: 44px;
+  --tile-opp: 24px;
+  --tile-river: 27px;
+  --tile-wall: 30px;
+  --tile-tiny: 22px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font-family: "Hiragino Sans", "Noto Sans JP", "Meiryo", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  font-size: 15px;
+}
+[hidden] { display: none !important; }
+a { color: #9fe3d4; }
+
+/* ---------- screens ---------- */
+.screen { min-height: 100vh; }
+#lobby, #waiting { display: flex; align-items: center; justify-content: center; padding: 16px; }
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: 0 12px 35px rgba(0,0,0,.35);
+}
+.lobby-panel { width: 100%; max-width: 460px; padding: 28px 32px; text-align: center; }
+.lobby-panel h1 { margin: 0 0 4px; font-size: 2.6em; letter-spacing: .2em; color: #d7f7ef; }
+.lobby-panel h2 { margin: 0 0 12px; color: #d7f7ef; }
+.subtitle { margin: 0 0 20px; color: var(--muted); font-size: .9em; }
+.field { display: block; text-align: left; margin-bottom: 14px; }
+.field span { display: block; font-size: .85em; color: var(--muted); margin-bottom: 4px; }
+input[type=text] {
+  width: 100%; padding: 9px 12px; font-size: 1em; color: var(--text);
+  background: #0f2a26; border: 1px solid #47756c; border-radius: 5px;
+}
+.lobby-actions { display: flex; flex-direction: column; gap: 10px; }
+.join-row { display: flex; gap: 8px; }
+.join-row input { flex: 1; text-transform: uppercase; letter-spacing: .12em; }
+.status-msg { min-height: 1.4em; margin: 12px 0 0; color: #ffc071; font-size: .9em; }
+.rules { margin-top: 16px; text-align: left; font-size: .85em; color: var(--muted); }
+.rules summary { cursor: pointer; color: #cfe9e3; }
+.rules ul { padding-left: 1.2em; margin: 8px 0 0; line-height: 1.6; }
+.other-games { margin: 14px 0 0; font-size: .85em; }
+.room-id { font-size: 1.4em; letter-spacing: .15em; color: var(--accent); }
+.player-list { list-style: none; padding: 0; margin: 16px 0; text-align: left; }
+.player-list li { padding: 8px 12px; margin: 4px 0; background: #11302b; border-radius: 4px; }
+.player-list li.empty { color: var(--muted); font-style: italic; }
+.time-settings {
+  margin: 0 0 16px; padding: 10px 14px; text-align: left;
+  border: 1px solid #3d665f; border-radius: 6px; background: rgba(0,0,0,.15);
+}
+.time-settings legend { padding: 0 6px; color: #d7f7ef; font-size: .9em; font-weight: bold; }
+.time-settings .ts-check { display: block; margin-bottom: 8px; font-size: .9em; }
+.time-settings .ts-check input { accent-color: #68c4ad; }
+.ts-row { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .9em; }
+.ts-row select {
+  padding: 4px 8px; color: var(--text); font-size: 1em;
+  background: #0f2a26; border: 1px solid #47756c; border-radius: 4px;
+}
+.ts-row select:disabled { opacity: .5; }
+.ts-note { margin: 8px 0 0; font-size: .75em; color: var(--muted); line-height: 1.5; }
+.time-label { font-size: .8em; color: var(--muted); }
+
+.btn {
+  padding: 10px 18px; font-size: 1em; color: #fff; cursor: pointer;
+  background: #42605a; border: 0; border-radius: 5px; font-family: inherit;
+}
+.btn:hover { filter: brightness(1.12); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-primary { background: #26806b; font-weight: bold; }
+.btn-small { padding: 4px 10px; font-size: .8em; }
+
+/* ---------- tiles ---------- */
+.tile {
+  position: relative;
+  flex: none;
+  width: var(--tw, var(--tile-hand));
+  height: var(--th, calc(var(--tw, var(--tile-hand)) * 4 / 3));
+  background: #fbf8ef;
+  border: 1px solid #c9c0a8;
+  border-radius: 4px;
+  box-shadow: 1px 2px 2px rgba(0,0,0,.4);
+  overflow: hidden;
+}
+.tile img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.tile.sideways {
+  width: var(--th, calc(var(--tw, var(--tile-hand)) * 4 / 3));
+  height: var(--tw, var(--tile-hand));
+}
+.tile.sideways img { width: var(--tw, var(--tile-hand)); height: var(--th, calc(var(--tw, var(--tile-hand)) * 4 / 3));
+  transform-origin: top left; transform: translateY(var(--tw, var(--tile-hand))) rotate(-90deg); }
+.tile.back { background: #315f86; border-color: #244d70; }
+.tile.back img { display: none; }
+.tile.back::after {
+  content: ""; position: absolute; inset: 14%; border: 1px solid #5689b1; border-radius: 1px;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.05) 0 2px, transparent 2px 5px);
+}
+.tile.red-dora { box-shadow: 1px 2px 2px rgba(0,0,0,.4), 0 0 5px rgba(255,60,60,.8); }
+.tile.dim { opacity: .38; }
+.tile.ghost { opacity: .3; filter: grayscale(.6); }
+.tile.clickable { cursor: pointer; transition: transform .1s; }
+.tile.clickable:hover { transform: translateY(-6px); box-shadow: 1px 7px 8px rgba(0,0,0,.5); }
+.tile.selectable-riichi { outline: 2px solid var(--accent); }
+.tile.last-discard { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tile.called { opacity: .45; }
+.tile.ron-tile { outline: 3px solid var(--win); }
+.tile.win-highlight { outline: 3px solid var(--win); outline-offset: -1px; }
+.tile .tag {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  font-size: 9px; line-height: 1.3; text-align: center; color: #fff;
+  background: rgba(0,0,0,.6);
+}
+.tile.tsumogiri::after {
+  content: ""; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px;
+  border-radius: 50%; background: #6f8f89;
+}
+.tile-row { display: flex; gap: 2px; align-items: flex-end; flex-wrap: wrap; }
+.tile-row.tiny { --tw: var(--tile-tiny); }
+
+
+/* ---------- waiting room / settings ---------- */
+.lobby-panel.wide { max-width: 620px; }
+.settings-box {
+  margin: 0 0 14px; padding: 10px 14px; text-align: left;
+  border: 1px solid #3d665f; border-radius: 6px; background: rgba(0,0,0,.15);
+}
+.settings-box legend { padding: 0 6px; color: #d7f7ef; font-size: .9em; font-weight: bold; }
+.settings-box legend .btn { margin-left: 8px; font-weight: normal; }
+.settings-box .ts-check { display: block; margin-bottom: 8px; font-size: .9em; }
+.yaku-table { max-height: 46vh; overflow-y: auto; margin-top: 8px; }
+.yaku-table table { width: 100%; border-collapse: collapse; font-size: .85em; }
+.yaku-table th { text-align: left; color: var(--muted); font-weight: normal; padding: 4px; position: sticky; top: 0; background: #183531; }
+.yaku-table tr.group th { color: var(--accent); padding-top: 10px; position: static; background: none; }
+.yaku-table td { padding: 2px 4px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.yaku-table td.num { width: 5em; text-align: center; color: var(--muted); }
+.yaku-table input {
+  width: 4em; padding: 2px 4px; text-align: right; color: var(--text); font-size: 1em;
+  background: #0f2a26; border: 1px solid #47756c; border-radius: 4px;
+}
+.yaku-table input:disabled { opacity: .7; }
+.yaku-table td.changed input { border-color: var(--accent); color: var(--accent); }
+.yaku-table td.adopt { width: 3em; text-align: center; }
+.yaku-table td.adopt input { width: auto; accent-color: #68c4ad; }
+.yaku-table tr.disabled-yaku .yaku-name { color: var(--muted); text-decoration: line-through; }
+
+.action-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.action-buttons .btn { padding: 8px 16px; font-weight: bold; }
+.btn.act-win { background: #c3343e; }
+.btn.act-riichi { background: #b8892a; }
+.btn.act-riichi.on { background: #ffd34d; color: #333; }
+.btn.act-call { background: #2f6fae; }
+.btn.act-pass { background: #4c5755; }
+.btn .tile-row { --tw: 20px; display: inline-flex; vertical-align: middle; margin-left: 6px; }
+.action-hint { font-size: .85em; color: var(--muted); }
+.timer {
+  font-variant-numeric: tabular-nums; font-weight: bold; padding: 4px 10px; border-radius: 5px;
+  background: #0d2622; border: 1px solid #3b6b62; min-width: 84px; text-align: center;
+}
+.timer.reserve { color: #ffb070; border-color: #ff8a3d; }
+.timer.urgent { color: #fff; background: #a3293a; }
+
+/* ---------- overlay ---------- */
+#overlay {
+  position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.6); padding: 16px; overflow-y: auto;
+}
+.overlay-panel { width: 100%; max-width: 760px; padding: 20px 24px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.overlay-panel h2 { margin: 0 0 10px; text-align: center; font-size: 1.6em; color: #ffe08a; }
+.overlay-panel .sub { text-align: center; color: var(--muted); margin: 0 0 12px; }
+.result-hand { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: center; --tw: 38px; margin: 10px 0; }
+.result-hand .win-tile { margin-left: 8px; }
+.result-dora { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; font-size: .85em; color: var(--muted); --tw: 26px; margin-bottom: 10px; }
+.result-dora > div { display: flex; gap: 6px; align-items: center; }
+.yaku-list { list-style: none; padding: 0; margin: 10px auto; max-width: 360px; }
+.yaku-list li { display: flex; justify-content: space-between; padding: 3px 4px; border-bottom: 1px solid #335f57; }
+.yaku-list li.dora { color: #ffcf8a; }
+.score-line { text-align: center; font-size: 1.35em; font-weight: bold; margin: 12px 0; }
+.score-line .label { color: #ffe08a; margin-left: 8px; }
+.score-table { width: 100%; max-width: 420px; margin: 8px auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.score-table td { padding: 4px 8px; border-bottom: 1px solid #335f57; }
+.score-table td.num { text-align: right; }
+.plus { color: #7fe0a6; }
+.minus { color: #ff8a8a; }
+.overlay-actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.draw-hands { display: grid; gap: 10px; margin: 10px 0; }
+.draw-hands .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; --tw: 30px; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30;
+  padding: 10px 18px; background: #6b2b3a; border: 1px solid #ff8a8a; border-radius: 6px;
+}
+
+
+.win-block { border-top: 1px solid #335f57; padding-top: 8px; margin-top: 8px; }
+.win-block h3 { margin: 4px 0; text-align: center; color: #d7f7ef; }
+.shield-result { display: grid; gap: 4px; justify-content: center; font-size: .9em; --tw: 24px; }
+.shield-result > div { display: flex; align-items: center; gap: 8px; }
+.shield-result .blocked { color: #9fd4ff; }
+.shield-result .disabled { color: #e8a0e0; }
+.score-table tr.start-top td:first-child { color: var(--accent); }
+.game-end-note { text-align: center; color: var(--accent); font-weight: bold; }
+
+
+/* ---------- responsive ---------- */
+@media (max-width: 700px) {
+  body { font-size: 14px; }
+  .lobby-panel { padding: 20px 16px; }
+}
+
+/* ---------- 複数人の和了 ---------- */
+.continue-note { text-align: center; color: #9fe3d4; font-weight: bold; }
+.shield-result .exited { color: #ffb3c0; }
+
+/* ---------- 牌譜モード ---------- */
+.paifu-open { margin: 14px 0 0; }
+.paifu-open .btn { display: inline-block; }
+.replay-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px;
+  padding: 6px 10px; background: rgba(8, 24, 22, .95); border-top: 1px solid var(--panel-border);
+  font-size: .85em;
+}
+.replay-bar select {
+  padding: 3px 6px; color: var(--text); font-size: 1em;
+  background: #0f2a26; border: 1px solid #47756c; border-radius: 4px;
+}
+.replay-bar input[type=range] { width: 180px; accent-color: #68c4ad; }
+.replay-bar .rp-label { min-width: 16em; color: #d7f7ef; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.replaying #game { padding-bottom: 46px; }
+body.replaying #overlay { padding-bottom: 60px; }
+body.replaying .overlay-panel { max-height: calc(100vh - 80px); }
+@media (max-width: 700px) {
+  .replay-bar .rp-label { min-width: 0; white-space: normal; flex-basis: 100%; text-align: center; }
+  .replay-bar input[type=range] { width: 120px; }
+}
