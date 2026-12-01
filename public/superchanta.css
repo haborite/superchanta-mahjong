@@ -144,6 +144,7 @@ input[type=text] {
 .settings-box legend { padding: 0 6px; color: #d7f7ef; font-size: .9em; font-weight: bold; }
 .settings-box legend .btn { margin-left: 8px; font-weight: normal; }
 .settings-box .ts-check { display: block; margin-bottom: 8px; font-size: .9em; }
+.settings-io { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 6px; }
 .yaku-table { max-height: 46vh; overflow-y: auto; margin-top: 8px; }
 .yaku-table table { width: 100%; border-collapse: collapse; font-size: .85em; }
 .yaku-table th { text-align: left; color: var(--muted); font-weight: normal; padding: 4px; position: sticky; top: 0; background: #183531; }

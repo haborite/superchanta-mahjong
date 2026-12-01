@@ -11,6 +11,8 @@
   const WIND = ['', '東', '南', '西', '北'];
   const SESSION_KEY = 'superchanta-session-v1';
   const PREF_KEY = 'superchanta-prefs-v1';
+  // 役の構成・初期翻数を変えたら上げる。保存済みの役テーブルが古い版なら使わず、初期値で部屋を作る
+  const YAKU_TABLE_VERSION = 2;
   const audio = window.gameAudio || { play() {}, unlock() {}, toggleMute() {}, settings: { muted: false } };
 
   function tileSvg(t) {
@@ -39,6 +41,7 @@
       img.alt = '';
     } else {
       if (t.isRedDora) d.classList.add('red-dora');
+      if (t.id != null) d.dataset.tid = String(t.id);
       img.src = tileSvg(t);
       img.alt = tileLabel(t);
       d.title = tileLabel(t);
@@ -85,7 +88,8 @@
     prefs: {
       name: '',
       time: { unlimited: false, standardSec: 5, reserveSec: 10 },
-      shieldSlots: 1, yakuTable: null, redDora: null, continuation: null,
+      shieldSlots: 1, yakuTable: null, redDora: null, continuation: null, ron: null, abortiveDraws: null, scoring: null,
+      riverGaps: true, // 鳴かれた牌・盾牌に置いた牌の跡を河に空白として残す
       ...loadJSON(PREF_KEY, {}),
     },
     yakuDefs: null,
@@ -94,7 +98,6 @@
     timerHandle: null,
     lastTick: null,
     autoSent: -1,
-    soloPending: false,
     opts: null, // 打牌ウィンドウのチェックボックス（保存せず、1ゲームごとに初期値へ戻す）
     handOrder: [], // 自動理牌オフのときの手牌の並び（牌ID）
     replay: null, // 牌譜モード { paifu, you, round, frame, timer }
@@ -157,11 +160,6 @@
       case 'room_joined':
         saveSession({ roomId: msg.roomId, playerIdx: msg.playerIdx, token: msg.reconnectToken });
         showWaiting(msg.roomId, msg.playerIdx);
-        // 「NPCと対局」: 部屋を作ったらそのまま開始する
-        if (msg.type === 'room_created' && app.soloPending) {
-          app.soloPending = false;
-          send({ type: 'start_game' });
-        }
         break;
       case 'lobby':
         renderLobby(msg);
@@ -178,7 +176,6 @@
           $('lobbyStatus').innerHTML = '';
           $('lobbyStatus').append(msg.message + '。 ', Object.assign(el('a', '', `${label}のページへ`), { href: `${href}?room=${$('roomIdInput').value.trim().toUpperCase()}` }));
         } else if (!$('lobby').hidden) {
-          app.soloPending = false;
           $('lobbyStatus').textContent = msg.message;
         } else {
           toast(msg.message);
@@ -198,6 +195,7 @@
   const MIN_WIN_TOTAL_OPTIONS = [0, 1000, 2000, 3900, 5200, 8000, 12000, 16000, 24000, 32000];
   const MAX_WINNERS_OPTIONS = [1, 2, 3];
   const RED_DORA_INPUTS = [['setRed3', 'three'], ['setRed5', 'five'], ['setRed7', 'seven']];
+  const ABORTIVE_DRAW_INPUTS = [['setKyuushu', 'kyuushu'], ['setSuufon', 'suufon'], ['setSuucha', 'suucha'], ['setSuukaikan', 'suukaikan']];
 
   function isHost() { return !!app.session && app.session.playerIdx === 0; }
 
@@ -226,12 +224,20 @@
       $(id).checked = !!(settings.redDora && settings.redDora[k]);
       $(id).disabled = !host;
     }
-    const cont = settings.continuation || { minWinTotal: 8000, maxWinners: 3 };
+    const cont = settings.continuation || { minWinTotal: 8000, maxWinners: 2 };
     $('setMinWinTotal').value = String(cont.minWinTotal);
     $('setMaxWinners').value = String(cont.maxWinners);
     $('setMinWinTotal').disabled = !host;
     $('setMaxWinners').disabled = !host;
+    $('setScoring').value = settings.scoring || 'simple';
+    $('setScoring').disabled = !host;
+    const ron = settings.ron || { double: true, triple: true };
+    $('setDoubleRon').checked = ron.double;
+    $('setTripleRon').checked = ron.triple;
+    for (const [id, k] of ABORTIVE_DRAW_INPUTS) $(id).checked = !!(settings.abortiveDraws && settings.abortiveDraws[k]);
+    for (const id of ['setDoubleRon', 'setTripleRon', ...ABORTIVE_DRAW_INPUTS.map(([i]) => i)]) $(id).disabled = !host;
     $('btnYakuReset').hidden = !host;
+    $('btnSettingsImport').hidden = !host;
     $('settingsNote').textContent = host ? '設定はブラウザに保存され、次に部屋を作るときの初期値になります。' : '設定はホストが変更します。';
     renderYakuTable(settings.yakuTable, host);
   }
@@ -312,8 +318,58 @@
       shieldSlots: Number($('setShieldSlots').value),
       redDora: Object.fromEntries(RED_DORA_INPUTS.map(([id, k]) => [k, $(id).checked])),
       continuation: { minWinTotal: Number($('setMinWinTotal').value), maxWinners: Number($('setMaxWinners').value) },
+      ron: { double: $('setDoubleRon').checked, triple: $('setTripleRon').checked },
+      abortiveDraws: Object.fromEntries(ABORTIVE_DRAW_INPUTS.map(([id, k]) => [k, $(id).checked])),
+      scoring: $('setScoring').value,
       yakuTable,
     };
+  }
+
+  // 設定の .json エクスポート・インポート（表示設定など自分だけの設定は含めない）
+  const SETTINGS_FILE_FORMAT = 'superchanta-settings';
+  function exportSettings() {
+    const data = { format: SETTINGS_FILE_FORMAT, version: 1, settings: currentSettings() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), {
+      href: URL.createObjectURL(blob), download: 'superchanta-settings.json',
+    });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function importSettingsFile(file) {
+    if (!file || !isHost()) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data;
+      try { data = JSON.parse(reader.result); } catch (_) { toast('設定ファイルを読み込めませんでした（JSON ではありません）'); return; }
+      // { format, version, settings } の形式と、settings だけを書いたファイルの両方を受け付ける
+      const imported = data && typeof data === 'object' && data.settings && typeof data.settings === 'object' ? data.settings : data;
+      if (!imported || typeof imported !== 'object' || Array.isArray(imported)) { toast('設定ファイルの形式が正しくありません'); return; }
+      const cur = currentSettings();
+      const picked = {};
+      // 旧形式（四開槓だけを suukaikan で指定）
+      if (typeof imported.suukaikan === 'boolean') {
+        picked.abortiveDraws = { ...cur.abortiveDraws, suukaikan: imported.suukaikan };
+      }
+      for (const k of ['time', 'shieldSlots', 'redDora', 'continuation', 'ron', 'abortiveDraws', 'scoring', 'yakuTable']) {
+        if (!(k in imported)) continue;
+        const v = imported[k];
+        // 一部の項目だけ書かれていれば、残りは現在の値
+        picked[k] = k !== 'yakuTable' && v && typeof v === 'object' && !Array.isArray(v) ? { ...(picked[k] || cur[k]), ...v } : v;
+      }
+      if (!Object.keys(picked).length) { toast('設定ファイルに設定が含まれていません'); return; }
+      // 役の翻数は書かれていない役を初期値にする（サーバーでも検証される）
+      if (picked.yakuTable && typeof picked.yakuTable === 'object') {
+        picked.yakuTable = { ...JSON.parse(JSON.stringify(app.defaultYakuTable || {})), ...picked.yakuTable };
+      }
+      sendSettings(picked);
+      toast('設定をインポートしました');
+    };
+    reader.onerror = () => toast('設定ファイルを読み込めませんでした');
+    reader.readAsText(file);
   }
 
   function sendSettings(overrides = {}) {
@@ -321,8 +377,13 @@
     app.prefs.time = settings.time;
     app.prefs.shieldSlots = settings.shieldSlots;
     app.prefs.yakuTable = settings.yakuTable;
+    app.prefs.yakuTableVersion = YAKU_TABLE_VERSION;
     app.prefs.redDora = settings.redDora;
     app.prefs.continuation = settings.continuation;
+    app.prefs.ron = settings.ron;
+    app.prefs.abortiveDraws = settings.abortiveDraws;
+    app.prefs.scoring = settings.scoring;
+    delete app.prefs.suukaikan;
     saveJSON(PREF_KEY, app.prefs);
     $('yakuTable').dataset.ready = '';
     send({ type: 'update_settings', settings });
@@ -644,22 +705,85 @@
     const p = v.players[i];
     const box = $(`center-discards-${pos}`);
     box.innerHTML = '';
-    // 鳴かれた牌は河から除く。鳴かれた立直宣言牌の代わりに、次の牌を横向きにする
     const shown = [];
-    let pendingSideways = false;
-    p.discards.forEach((d, k) => {
-      if (d.called) { if (d.riichi) pendingSideways = true; return; }
-      let sideways = !!d.riichi;
-      if (pendingSideways) { sideways = true; pendingSideways = false; }
-      const isLast = v.state === 'claim' && v.claim && v.claim.from === i && k === p.discards.length - 1;
-      shown.push({ d, sideways, isLast });
-    });
+    const lastIdx = v.state === 'claim' && v.claim && v.claim.from === i ? p.discards.length - 1 : -1;
+    // ロンされた牌は和了者の手牌に表示されるので、河では二重に見せない
+    const ronWinners = d => (d.ronTile ? [0, 1, 2, 3].filter(q => v.players[q].won && v.players[q].won.winTile.id === d.tile.id) : []);
+    if (app.prefs.riverGaps !== false) {
+      // 鳴かれた牌・盾牌に置いた牌は、その位置を点線の空白として残す（立直宣言牌なら空白を横向きに）
+      const shieldsAt = new Map();
+      for (const sh of p.shields) {
+        if (sh.riverIndex == null) continue;
+        if (!shieldsAt.has(sh.riverIndex)) shieldsAt.set(sh.riverIndex, []);
+        shieldsAt.get(sh.riverIndex).push(sh);
+      }
+      for (let k = 0; k <= p.discards.length; k++) {
+        for (const sh of shieldsAt.get(k) || []) shown.push({ gap: { tile: sh.tile, to: 'shield', owner: i }, sideways: !!sh.riichi });
+        const d = p.discards[k];
+        if (!d) continue;
+        const winners = ronWinners(d);
+        if (d.called) shown.push({ gap: { tile: d.tile, to: 'meld', owner: meldOwnerOf(v, d.tile.id) }, sideways: !!d.riichi });
+        else if (winners.length) shown.push({ gap: { tile: d.tile, to: 'win', owners: winners }, sideways: !!d.riichi });
+        else shown.push({ d, sideways: !!d.riichi, isLast: k === lastIdx });
+      }
+    } else {
+      // 鳴かれた牌・ロンされた牌は河から除く。除いた立直宣言牌の代わりに、次の牌を横向きにする
+      let pendingSideways = false;
+      p.discards.forEach((d, k) => {
+        if (d.called || ronWinners(d).length) { if (d.riichi) pendingSideways = true; return; }
+        let sideways = !!d.riichi;
+        if (pendingSideways) { sideways = true; pendingSideways = false; }
+        shown.push({ d, sideways, isLast: k === lastIdx });
+      });
+    }
     let row = null;
     shown.forEach((s, k) => {
       if (k % 6 === 0) { row = el('div', 'river-row'); box.appendChild(row); }
+      if (s.gap) { row.appendChild(riverGapEl(v, s.gap, s.sideways)); return; }
       const cls = [s.sideways ? 'riichi-discard' : '', s.d.tsumogiri ? 'tsumogiri' : '', s.isLast ? 'last-discard' : '', s.d.ronTile ? 'ron-tile' : ''].join(' ');
       row.appendChild(tileEl(s.d.tile, { sideways: s.sideways, cls }));
     });
+  }
+
+  function meldOwnerOf(v, tileId) {
+    for (let q = 0; q < 4; q++) {
+      if (v.players[q].melds.some(m => m.calledTileId === tileId)) return q;
+    }
+    return null;
+  }
+
+  // 河の空白。マウスを乗せると、その牌の移動先（副露または盾牌スペース）を強調する
+  function riverGapEl(v, gap, sideways) {
+    const g = el('div', `tile river-gap${sideways ? ' sideways' : ''}`);
+    let dest = '';
+    if (gap.to === 'shield') dest = `${nameOf(gap.owner)}の盾牌`;
+    else if (gap.to === 'win') dest = `${gap.owners.map(nameOf).join('・')}のロン`;
+    else if (gap.owner != null) {
+      const m = v.players[gap.owner].melds.find(x => x.calledTileId === gap.tile.id);
+      dest = `${nameOf(gap.owner)}の${MELD_LABEL[m.type]}`;
+    }
+    g.title = `${tileLabel(gap.tile)}${dest ? `（${dest}）` : ''}${sideways ? '・立直宣言牌' : ''}`;
+    const targets = () => {
+      if (gap.to === 'win') {
+        return gap.owners.flatMap(q => {
+          const pos = POS[rel(q)];
+          const area = $(pos === 'me' ? 'my-hand' : `hand-${pos}`);
+          return area ? [...area.querySelectorAll(`.win-highlight[data-tid="${gap.tile.id}"]`)] : [];
+        });
+      }
+      const pos = gap.owner == null ? null : POS[rel(gap.owner)];
+      const area = pos && $(gap.to === 'shield' ? `shields-${pos}` : `melds-${pos}`);
+      return area ? [...area.querySelectorAll(`[data-tid="${gap.tile.id}"]`)] : [];
+    };
+    g.addEventListener('mouseenter', () => {
+      g.classList.add('hover');
+      for (const t of targets()) t.classList.add('link-highlight');
+    });
+    g.addEventListener('mouseleave', () => {
+      g.classList.remove('hover');
+      for (const t of document.querySelectorAll('.link-highlight')) t.classList.remove('link-highlight');
+    });
+    return g;
   }
 
   function renderMyStatus(v) {
@@ -827,7 +951,8 @@
     }
     box.appendChild(ul);
     const sl = el('div', 'score-line');
-    sl.textContent = w.yakumanCount ? '' : `${w.fu}符 ${w.han}翻 `;
+    // 簡素化方式では符を出さない（fu が null）
+    sl.textContent = w.yakumanCount ? '' : `${w.fu != null ? `${w.fu}符 ` : ''}${w.han}翻 `;
     sl.appendChild(el('span', 'label', w.label || ''));
     sl.appendChild(document.createTextNode(`  ${fmt(w.basePayment)}点`));
     box.appendChild(sl);
@@ -851,7 +976,7 @@
       box.appendChild(s);
     }
     const extras = [];
-    if (r.honba) extras.push(`本場 ${r.honba}本`);
+    if (r.honba && r.honbaPoints !== 0) extras.push(`本場 ${r.honba}本`); // 簡素化方式は本場の加算なし
     if (w.kyoutakuGained) extras.push(`供託 +${fmt(w.kyoutakuGained * 1000)}点`);
     if (extras.length) box.appendChild(el('p', 'sub', extras.join(' / ')));
     return box;
@@ -1011,7 +1136,10 @@
           const [id, fl] = Array.isArray(x) ? x : [x, ''];
           return { tile: T(id), tsumogiri: fl.includes('g'), riichi: fl.includes('r'), called: fl.includes('c'), ronTile: fl.includes('x') };
         }),
-        shields: f.s[i].map(x => (Array.isArray(x) ? { tile: T(x[0]), riichi: true } : { tile: T(x), riichi: false })),
+        // 盾牌は [id, 立直宣言牌なら1, 河での位置]（古い牌譜は id または [id, 1]）
+        shields: f.s[i].map(x => (Array.isArray(x)
+          ? { tile: T(x[0]), riichi: !!x[1], riverIndex: x[2] ?? null }
+          : { tile: T(x), riichi: false, riverIndex: null })),
         shieldSlots: pf.settings ? pf.settings.shieldSlots : 1,
         riichi: f.f[i].includes('R'),
         openRiichi: f.f[i].includes('O'),
@@ -1265,7 +1393,13 @@
       for (const v of opts) sel.appendChild(Object.assign(document.createElement('option'), { value: String(v), textContent: v >= 1000 ? fmt(v) : String(v) }));
     }
     for (const id of ['setUnlimited', 'setStandard', 'setReserve', 'setShieldSlots', 'setRed3', 'setRed5', 'setRed7',
-      'setMinWinTotal', 'setMaxWinners']) $(id).addEventListener('change', sendSettings);
+      'setMinWinTotal', 'setMaxWinners', 'setDoubleRon', 'setTripleRon', 'setKyuushu', 'setSuufon', 'setSuucha', 'setSuukaikan', 'setScoring']) $(id).addEventListener('change', sendSettings);
+    $('btnSettingsExport').addEventListener('click', exportSettings);
+    $('btnSettingsImport').addEventListener('click', () => $('settingsFile').click());
+    $('settingsFile').addEventListener('change', e => {
+      importSettingsFile(e.target.files[0]);
+      e.target.value = '';
+    });
     $('btnYakuReset').addEventListener('click', () => {
       if (app.defaultYakuTable) sendSettings({ yakuTable: app.defaultYakuTable });
     });
@@ -1281,6 +1415,12 @@
       optBox.appendChild(lab);
     }
     resetOpts();
+    $('setRiverGaps').checked = app.prefs.riverGaps !== false;
+    $('setRiverGaps').addEventListener('change', e => {
+      app.prefs.riverGaps = e.target.checked;
+      saveJSON(PREF_KEY, app.prefs);
+      if (app.view) render();
+    });
     initReplay();
     $('shields-me').addEventListener('click', onShieldAreaClick);
     const updateMute = () => { $('btnMute').textContent = audio.settings.muted ? '消音中' : '音'; };
@@ -1293,19 +1433,20 @@
       saveJSON(PREF_KEY, app.prefs);
       return n;
     };
-    const createRoom = solo => {
+    const createRoom = () => {
       audio.unlock();
-      app.soloPending = solo;
       send({
         type: 'create_room', gameType: 'superchanta', playerName: name(),
         settings: {
-          time: app.prefs.time, shieldSlots: app.prefs.shieldSlots, yakuTable: app.prefs.yakuTable,
+          time: app.prefs.time, shieldSlots: app.prefs.shieldSlots,
+          yakuTable: app.prefs.yakuTableVersion === YAKU_TABLE_VERSION ? app.prefs.yakuTable : null,
           redDora: app.prefs.redDora, continuation: app.prefs.continuation,
+          ron: app.prefs.ron, abortiveDraws: app.prefs.abortiveDraws, suukaikan: app.prefs.suukaikan,
+          scoring: app.prefs.scoring,
         },
       });
     };
-    $('btnSolo').addEventListener('click', () => createRoom(true));
-    $('btnCreate').addEventListener('click', () => createRoom(false));
+    $('btnCreate').addEventListener('click', createRoom);
     const join = () => {
       audio.unlock();
       const id = $('roomIdInput').value.trim().toUpperCase();

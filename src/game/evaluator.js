@@ -14,7 +14,23 @@ const { YAKU_BY_KEY, defaultYakuTable } = require('./yaku-table');
 const WIND_NAMES = ['東', '南', '西', '北'];
 const DRAGON_NAMES = ['白', '發', '中'];
 const KAN_TYPES = new Set(['minkan', 'ankan', 'kakan']);
+const SUIT_PERMS = [['m', 'p', 's'], ['m', 's', 'p'], ['p', 'm', 's'], ['p', 's', 'm'], ['s', 'm', 'p'], ['s', 'p', 'm']];
 const YAKUMAN_LABELS = ['', '役満', 'ダブル役満', 'トリプル役満', '四倍役満', '五倍役満', '六倍役満'];
+
+// 点数計算の方式。standard = 慣用方式（符計算あり）、simple = 簡素化方式（符計算なし）
+const SCORING_MODES = ['simple', 'standard'];
+
+// 簡素化方式: 基本点（子ロン＝基本点×4、親ロン＝×6）。1〜3翻は 250・500・1000、
+// 4翻以上は 翻数×500（子ロン 翻数×2000）で、16翻（数え役満 8000）で打ち止め
+const SIMPLE_LABELS = [
+  [16, '数え役満'], [13, '三倍満超え'], [12, '三倍満'], [9, '倍満超え'], [8, '倍満'],
+  [7, '跳満超え'], [6, '跳満'], [5, '満貫超え'], [4, '満貫'],
+];
+function simpleLimitInfo(han) {
+  const base = han >= 4 ? Math.min(han, 16) * 500 : [0, 250, 500, 1000][han] || 0;
+  const hit = SIMPLE_LABELS.find(([n]) => han >= n);
+  return { base, label: hit ? hit[1] : '' };
+}
 
 function meldToGroup(m) {
   return {
@@ -214,6 +230,14 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   const windTris = tris.filter(g => isWind(g.tiles[0])).length;
   const kouRuns = triRuns(tris);
   const maxKouRun = Math.max(0, ...kouRuns);
+  // 色＋順子の最小の数 → 組数（チーした順子も含む）
+  const seqKeys = new Map();
+  for (const g of seqs) {
+    const k = `${g.tiles[0].type}${seqStart(g)}`;
+    seqKeys.set(k, (seqKeys.get(k) || 0) + 1);
+  }
+  const hasSeq = (suit, n) => seqKeys.has(`${suit}${n}`);
+  const maxSame = Math.max(0, ...seqKeys.values());
 
   // 役満
   if (concealedTriCount === 4) {
@@ -224,8 +248,8 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   if (windTris === 4) addY('daisuushii');
   else if (windTris === 3 && isWind(pair[0])) addY('shousuushii');
   if (kanCount === 4) addY('suukantsu');
-  if (kanCount === 3) addY('sankantsu');
   if (maxKouRun >= 4) addY('suurenkou');
+  if (maxSame >= 4) addY('suujuujun');
   compositionYakuman(allTiles, addY);
   if (melds.length === 0) {
     const suit = allTiles[0].type;
@@ -248,17 +272,11 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   if (pinfu) add('pinfu');
   compositionYaku(allTiles, add);
 
-  // 一盃口・二盃口・一色三順（鳴きありでも成立）
-  const seqKeys = new Map();
-  for (const g of seqs) {
-    const k = `${g.tiles[0].type}${seqStart(g)}`;
-    seqKeys.set(k, (seqKeys.get(k) || 0) + 1);
-  }
+  // 一盃口・二盃口・三重順（鳴きありでも成立）
   const peiko = [...seqKeys.values()].reduce((s, v) => s + Math.floor(v / 2), 0);
-  const maxSame = Math.max(0, ...seqKeys.values());
   const peikoKey = peiko >= 2 ? 'ryanpeikou' : peiko === 1 ? 'iipeikou' : null;
   if (maxSame >= 3) {
-    // 一色三順は一盃口を含むので複合しない。4組同じなら二盃口との高い方
+    // 三重順は一盃口を含むので複合しない。4組同じ（四重順を非採用のとき）なら二盃口との高い方
     if (peikoKey === 'ryanpeikou' && val('ryanpeikou') > val('isshokuSanjun')) add('ryanpeikou');
     else add('isshokuSanjun');
   } else if (peikoKey) {
@@ -272,31 +290,39 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
     if (isWind(t) && t.num === ctx.roundWind) add('yakuhai', `場風 ${WIND_NAMES[t.num - 1]}`);
   }
 
-  for (const suit of SUIT_TYPES) {
-    const starts = new Set(seqs.filter(g => g.tiles[0].type === suit).map(seqStart));
-    if (starts.has(1) && starts.has(4) && starts.has(7)) { add('ittsu'); break; }
-  }
-  for (let n = 1; n <= 7; n++) {
-    if (SUIT_TYPES.every(s => seqs.some(g => g.tiles[0].type === s && seqStart(g) === n))) { add('sanshoku'); break; }
-  }
-  // 三色同刻・二色同刻（二色同刻は三色同刻の下位役で複合しない）
-  let doukouColors = 0;
+  if (SUIT_TYPES.some(s => hasSeq(s, 1) && hasSeq(s, 4) && hasSeq(s, 7))) add('ittsu');
+  if ([1, 2, 3, 4, 5, 6, 7].some(n => SUIT_TYPES.every(s => hasSeq(s, n)))) add('sanshoku');
+  // 連順：最小の数が1つずつ（n, n+1, n+2）または2つずつ（n, n+2, n+4）ずれる順子3組
+  const RENJUN = [];
+  for (const step of [1, 2]) for (let n = 1; n + 2 * step <= 7; n++) RENJUN.push([n, n + step, n + 2 * step]);
+  // 一色連順：同じ色で連順
+  if (SUIT_TYPES.some(s => RENJUN.some(nums => nums.every(n => hasSeq(s, n))))) add('isshokuSanbukou');
+  // 三色連順・三色通貫：3色に1組ずつ、連順または 1, 4, 7（通貫）
+  const threeColors = nums => SUIT_PERMS.some(perm => perm.every((s, k) => hasSeq(s, nums[k])));
+  if (RENJUN.some(threeColors)) add('sanshokuSanbukou');
+  if (threeColors([1, 4, 7])) add('sanshokuTsuukan');
+  // 三色同刻・二同刻・双二同刻（2色以上にある同じ数の刻子。互いに複合せず高い方）
+  const doukouColorCounts = [];
   for (let n = 1; n <= 9; n++) {
     const c = SUIT_TYPES.filter(s => tris.some(g => g.tiles[0].type === s && g.tiles[0].num === n)).length;
-    doukouColors = Math.max(doukouColors, c);
+    if (c >= 2) doukouColorCounts.push(c);
   }
-  if (doukouColors === 3 && val('sanshokuDoukou') >= val('nishokuDoukou')) add('sanshokuDoukou');
-  else if (doukouColors >= 2) add('nishokuDoukou');
-  // 連刻・双連刻・三連刻（四連刻を非採用にしたときも、このうちの高い方）
+  const doukouKeys = [];
+  if (doukouColorCounts.length) doukouKeys.push('nishokuDoukou');
+  if (doukouColorCounts.length >= 2) doukouKeys.push('souNidoukou');
+  if (doukouColorCounts.includes(3)) doukouKeys.push('sanshokuDoukou');
+  addBest(doukouKeys);
+  // 二連刻・双二連刻・三連刻（四連刻を非採用にしたときも、このうちの高い方）
   const renkouKeys = [];
   if (maxKouRun >= 2) renkouKeys.push('renkou');
   if (kouRuns.reduce((s, len) => s + Math.floor(len / 2), 0) >= 2) renkouKeys.push('sourenkou');
   if (maxKouRun >= 3) renkouKeys.push('sanrenkou');
   addBest(renkouKeys);
   if (tris.length === 4) add('toitoi');
-  if (concealedTriCount === 3) add('sanankou');
+  // 二暗刻・三暗刻、一槓子・二槓子・三槓子はそれぞれ複合せず高い方（四暗刻・四槓子を非採用にしたときも）
+  addBest([concealedTriCount >= 2 && 'ryanankou', concealedTriCount >= 3 && 'sanankou'].filter(Boolean));
+  addBest([kanCount >= 1 && 'iikantsu', kanCount >= 2 && 'ryankantsu', kanCount >= 3 && 'sankantsu'].filter(Boolean));
   if (dragonTris === 2 && isDragon(pair[0])) add('shousangen');
-  if (kanCount === 2) add('ryankantsu');
   if (melds.length === 4 && melds.every(m => m.type !== 'ankan')) add('shiiaru');
 
   const unitsWithPair = [...groups, { tiles: pair }];
@@ -338,10 +364,12 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
  * @param {object} p hand13 (concealed tiles without the winning tile), winTile, melds,
  *   ctx: { isTsumo, seatWind, roundWind, isRiichi, isOpenRiichi, isDoubleRiichi, isIppatsu,
  *          isHaitei, isHoutei, isRinshan, isChankan, isTenhou, isChiihou,
- *          doraIndicators, uraIndicators }, table: yaku table
+ *          doraIndicators, uraIndicators }, table: yaku table,
+ *   scoring: 'standard'（慣用方式・符計算あり） | 'simple'（簡素化方式・符計算なし）
  * @returns null when the hand has no shape or no yaku, else the best reading.
  */
-function evaluateWin({ hand13, winTile, melds = [], ctx, table = defaultYakuTable() }) {
+function evaluateWin({ hand13, winTile, melds = [], ctx, table = defaultYakuTable(), scoring = 'standard' }) {
+  const simple = scoring === 'simple';
   const readings = enumerateReadings(hand13, winTile, melds);
   let best = null;
   for (const reading of readings) {
@@ -366,9 +394,10 @@ function evaluateWin({ hand13, winTile, melds = [], ctx, table = defaultYakuTabl
       if (aka) yaku.push({ name: '赤ドラ', han: aka, isDora: true });
       if (ura) yaku.push({ name: '裏ドラ', han: ura, isDora: true });
       const han = yaku.reduce((s, y) => s + y.han, 0);
-      const lim = limitInfo(han, r.fu);
+      const lim = simple ? simpleLimitInfo(han) : limitInfo(han, r.fu);
       result = {
-        yaku, han, fu: r.fu, yakumanCount: 0,
+        // 簡素化方式では符は表示しない（同点の読みの比較にだけ使う）
+        yaku, han, fu: simple ? null : r.fu, sortFu: r.fu, yakumanCount: 0,
         basePoints: lim.base, label: lim.label,
         form: reading.form, wait: reading.wait || null,
       };
@@ -377,11 +406,11 @@ function evaluateWin({ hand13, winTile, melds = [], ctx, table = defaultYakuTabl
     if (!best || result.basePoints > best.basePoints ||
         (result.basePoints === best.basePoints && result.yakumanCount > best.yakumanCount) ||
         (result.basePoints === best.basePoints && result.yakumanCount === best.yakumanCount && (result.han > best.han ||
-          (result.han === best.han && result.fu > best.fu)))) {
+          (result.han === best.han && (result.sortFu || 0) > (best.sortFu || 0))))) {
       best = result;
     }
   }
   return best;
 }
 
-module.exports = { evaluateWin, isChiitoiQuads };
+module.exports = { evaluateWin, isChiitoiQuads, simpleLimitInfo, SCORING_MODES };

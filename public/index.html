@@ -19,8 +19,7 @@
       <input type="text" id="playerName" maxlength="12" value="プレイヤー">
     </label>
     <div class="lobby-actions">
-      <button id="btnSolo" class="btn btn-primary">NPCと対局</button>
-      <button id="btnCreate" class="btn">部屋を作成（友人と対局）</button>
+      <button id="btnCreate" class="btn btn-primary">部屋を作成</button>
       <div class="join-row">
         <input type="text" id="roomIdInput" placeholder="部屋ID" maxlength="6" autocomplete="off">
         <button id="btnJoin" class="btn">参加</button>
@@ -30,17 +29,20 @@
     <details class="rules">
       <summary>ルール概要</summary>
       <ul>
-        <li>4人打ちの立直麻雀（じゃんたまルールがベース）。符計算・満貫以上の段階・本場・供託は通常どおり。</li>
+        <li>4人打ちの立直麻雀（じゃんたまルールがベース）。供託は通常どおり。</li>
+        <li><strong>点数計算</strong>：初期設定は<strong>簡素化方式</strong>（符計算なし）。子は 1翻 1,000・2翻 2,000・3翻 4,000、4翻以上は 翻数×2,000点（親は1.5倍。4翻 満貫 8,000、6翻 跳満 12,000、8翻 倍満 16,000、12翻 三倍満 24,000、16翻以上 数え役満 32,000 で打ち止め）。連荘はありますが本場の加算（1本300点）はありません。設定で慣用方式（符計算あり・本場1本300点）にもできます。</li>
+        <li>立直宣言牌でロンされても立直は成立します（立直棒はその和了者のものになります）。</li>
         <li><strong>0点スタート</strong>。マイナスになっても続行し、点数に関係なく立直できます。</li>
         <li>東風戦から始め、<strong>東4局（4人目の親）以降</strong>は、精算（和了・ノーテン罰符など）のたびに「その精算で得点（1点以上）を得た人が、精算後に単独トップ」なら即終了。終わらなければ南→西→北→東…と続きます。</li>
-        <li><strong>複数人の和了</strong>：和了した人の合計取得点が 8,000点（設定で変更可）に満たなければ、最大3人（2人にも変更可）が和了するまで残りの人で局を続けます。和了した人は手牌を公開して抜け、以降の点数のやり取りに関与しません（後の人のツモ和了では、抜けた人からの収入が0になります）。和了の時点で卓上にあるリー棒（供託）は、その和了者が総取りします。ダブロン・トリプルロンあり。</li>
+        <li><strong>複数人の和了</strong>：和了した人の合計取得点が 8,000点（設定で変更可）に満たなければ、最大2人（1人・3人にも変更可）が和了するまで残りの人で局を続けます。和了した人は手牌を公開して抜け、以降の点数のやり取りに関与しません（後の人のツモ和了では、抜けた人からの収入が0になります）。和了の時点で卓上にあるリー棒（供託）は、その和了者が総取りします。ダブロン・トリプルロンあり（設定でなしにもできます）。</li>
+        <li><strong>途中流局</strong>：九種九牌・四風連打・四家立直・四開槓（四槓散了）はいずれも初期設定ではなし（設定でそれぞれありにできます）。四開槓がなしでも5回目の槓はできません。</li>
         <li><strong>盾牌</strong>：一局に一度だけ、打牌を河ではなく自分の盾牌スペースに表向きで置けます（鳴き・ロンの対象になりません）。誰かがツモ和了したとき、自分の盾牌がその人の待ち牌なら支払いが0点になります。流局時のノーテン罰符も、盾牌が待ち牌に含まれるテンパイ者への支払いが0点になります（他のテンパイ者への支払いはそのまま）。盾牌の牌は自分のフリテンの判定に含まれます。</li>
         <li><strong>オープン立直</strong>（1翻）：手牌を公開して立直。オープン立直者のツモ和了には盾牌の効果が効きません。</li>
         <li>食い替えあり。赤ドラは初期設定ではなし。赤三・赤五・赤七を設定で入れられます（各色1枚）。</li>
-        <li>主な翻数（門前／副露）：混全帯么九 4/3、純全帯么九 6/5、一気通貫 4/3、三色同順 3/2、一盃口 2/1・二盃口 6/5（鳴いても可）、三色同刻 6、混老頭 6、七対子 3（同じ牌4枚使いも可）、二槓子 2、三槓子 役満、四槓子 ダブル役満。</li>
-        <li>追加役：十二落抬 1（4副露の単騎）、五門斉 2（萬筒索・風牌・三元牌をすべて含む）、一色三順 4/3（同じ色の同じ順子3組）、二色同刻 2（2色の同じ数の刻子。三色同刻とは複合しない）、大于五 2/1（6〜9の数牌だけ）、小于五 2/1（1〜4の数牌だけ）。</li>
-        <li>連刻系（同じ色の連続した数の刻子）：連刻 1（2組）、双連刻 4（2組の連刻。2組の色は違ってもよい）、三連刻 4（3組）、四連刻 役満（4組）。連対系（七対子の形で、同じ色の連続した数の対子）：三連対 2（3組）、七連対 役満（7組）。</li>
-        <li>役の翻数・盾牌スペースの枚数・赤牌は、「部屋を作成」後の設定画面で変更できます。「NPCと対局」は前回の設定（初回は初期値）ですぐに始まります。</li>
+        <li>主な翻数（門前／副露）：混全帯么九 4/3、純全帯么九 6/5、一気通貫 4/3、三色同順 3/2、一盃口 2/1・二盃口 6/5（鳴いても可）、三色同刻 6、混老頭 6、七対子 3（同じ牌4枚使いも可）、二暗刻 2、三暗刻 6、一槓子 1、二槓子 2、三槓子 6、四槓子 役満。</li>
+        <li>追加役：十二落抬 1（4副露の単騎）、五門斉 2（萬筒索・風牌・三元牌をすべて含む）、三重順 6/5（同じ色の同じ順子3組）、四重順 役満（同じ色の同じ順子4組）、一色連順 3/2（同じ色で1つずつ、または2つずつずれる順子3組。例 123・234・345、234・456・678）、三色連順 2/1（3色で1つずつ、または2つずつずれる順子。例 345m・234p・456s、234m・456p・678s）、三色通貫 2/1（3色に分かれた 123・456・789）、二同刻 2（2色の同じ数の刻子。三色同刻とは複合しない）、双二同刻 4（二同刻の形が2つ。例 333m・333p・777m・777s。二同刻とは複合しない）、大于五 2/1（6〜9の数牌だけ）、小于五 2/1（1〜4の数牌だけ）。</li>
+        <li>連刻系（同じ色の連続した数の刻子）：二連刻 2（2組）、双二連刻 4（2組の二連刻。2組の色は違ってもよい）、三連刻 6（3組）、四連刻 役満（4組）。連対系（七対子の形で、同じ色の連続した数の対子）：三連対 2（3組）、七連対 役満（7組）。</li>
+        <li>役の翻数・盾牌スペースの枚数・赤牌は、「部屋を作成」後の設定画面で変更できます。NPCと対局するときも部屋を作成し、そのまま「対局開始」を押すと空席にNPCが入ります。</li>
       </ul>
     </details>
     <p class="paifu-open"><label class="btn btn-small">牌譜ファイルを開く<input type="file" id="paifuFile" accept=".json,application/json" hidden></label></p>
@@ -83,18 +85,56 @@
       <p class="ts-note">選んだ数の牌が、萬子・筒子・索子に1枚ずつ赤牌（ドラ1）になります（初期値はなし）。</p>
     </fieldset>
     <fieldset class="settings-box">
+      <legend>点数計算</legend>
+      <div class="ts-row">
+        <label><select id="setScoring">
+          <option value="simple">簡素化方式（符計算なし）</option>
+          <option value="standard">慣用方式（符計算あり）</option>
+        </select></label>
+      </div>
+      <p class="ts-note">簡素化方式：子は 1翻 1,000・2翻 2,000・3翻 4,000、4翻以上は 翻数×2,000点（親は1.5倍）。16翻（数え役満 32,000）で打ち止め。本場の加算はなし。慣用方式：通常の符計算と本場（1本300点）（初期値：簡素化方式）。</p>
+    </fieldset>
+    <fieldset class="settings-box">
       <legend>複数人の和了</legend>
       <div class="ts-row">
         <label>合計取得点 <select id="setMinWinTotal"></select> 点未満なら続行</label>
         <label>最大 <select id="setMaxWinners"></select> 人まで和了</label>
       </div>
-      <p class="ts-note">和了した人の合計取得点が設定値に満たなければ、和了者が最大人数になるまで残りの人で局を続けます（初期値 8,000点・3人。1人にすると続行しません）。</p>
+      <p class="ts-note">和了した人の合計取得点が設定値に満たなければ、和了者が最大人数になるまで残りの人で局を続けます（初期値 8,000点・2人。1人にすると続行しません）。</p>
+    </fieldset>
+    <fieldset class="settings-box">
+      <legend>同時ロン</legend>
+      <div class="ts-row">
+        <label><input type="checkbox" id="setDoubleRon"> 二家和（ダブロン）を認める</label>
+        <label><input type="checkbox" id="setTripleRon"> 三家和（トリロン）を認める</label>
+      </div>
+      <p class="ts-note">チェックすると同時ロンを和了として認めます。二家和を認めないときは頭ハネ（放銃者の下家から近い人だけが和了）、三家和を認めないときは3人同時のロンで途中流局（初期値：どちらも認める）。</p>
+    </fieldset>
+    <fieldset class="settings-box">
+      <legend>途中流局</legend>
+      <div class="ts-row">
+        <label><input type="checkbox" id="setKyuushu"> 九種九牌</label>
+        <label><input type="checkbox" id="setSuufon"> 四風連打</label>
+        <label><input type="checkbox" id="setSuucha"> 四家立直</label>
+        <label><input type="checkbox" id="setSuukaikan"> 四開槓（四槓散了）</label>
+      </div>
+      <p class="ts-note">チェックした途中流局を採用します（初期値：すべてなし）。四開槓は2人以上で合計4回槓したとき。採用しない場合も5回目の槓はできません。</p>
     </fieldset>
     <fieldset class="settings-box">
       <legend>役の翻数 <button id="btnYakuReset" class="btn btn-small" type="button">初期値に戻す</button></legend>
       <p class="ts-note">0 にするとその役はなし。役満の行は役満の倍数（1 = 役満、2 = ダブル役満）。「—」は成立しない状態です。</p>
       <div id="yakuTable" class="yaku-table"></div>
     </fieldset>
+    <fieldset class="settings-box">
+      <legend>表示（自分だけの設定）</legend>
+      <label class="ts-check"><input type="checkbox" id="setRiverGaps"> 河の空白表示</label>
+      <p class="ts-note">鳴かれた牌や盾牌スペースに置いた牌の位置を、河に点線の空白として残します。立直宣言牌の空白は横向きで、次の牌は横向きにしません。空白にマウスを乗せると移動先の牌を強調します。オフにすると空白を詰め、鳴かれた立直宣言牌の次の牌を横向きにします。</p>
+    </fieldset>
+    <div class="settings-io">
+      <button id="btnSettingsExport" class="btn btn-small" type="button">設定をエクスポート（.json）</button>
+      <button id="btnSettingsImport" class="btn btn-small" type="button">設定をインポート（.json）</button>
+      <input type="file" id="settingsFile" accept=".json,application/json" hidden>
+    </div>
     <p id="settingsNote" class="ts-note"></p>
   </div>
 </section>

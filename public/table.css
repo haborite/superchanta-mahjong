@@ -92,6 +92,12 @@
 #center-discards-right { left: 542px; top: 489px; transform: rotate(-90deg); transform-origin: top left; }
 .center-discards .tile.last-discard { outline: 2px solid var(--accent); outline-offset: 0; }
 .center-discards .tile.riichi-discard { box-shadow: 0 0 5px rgba(227,109,99,.8); border-color: #e36d63; }
+/* 鳴かれた牌・盾牌に置いた牌の跡 */
+#table-wrap .center-discards .tile.river-gap {
+  background: rgba(255,255,255,.03); border: 1px dashed rgba(216,235,230,.45); box-shadow: none; cursor: help;
+}
+#table-wrap .center-discards .tile.river-gap.hover { background: rgba(255,214,102,.14); border-color: #ffd666; }
+.tile.link-highlight { outline: 2px solid #ffd666; outline-offset: 1px; box-shadow: 0 0 10px 2px rgba(255,214,102,.9) !important; z-index: 1; }
 
 /* ===== 手牌 ===== */
 .hand-row { display: flex; align-items: flex-end; gap: 2px; }

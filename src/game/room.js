@@ -2,8 +2,9 @@
 // スーパーチャンタ麻雀の部屋（4人）。各クライアントには、その人から見える情報だけを送る。
 
 const { v4: uuidv4 } = require('uuid');
-const { SuperChantaEngine } = require('./engine');
+const { SuperChantaEngine, ABORTIVE_DRAW_KEYS } = require('./engine');
 const { decide } = require('./npc');
+const { SCORING_MODES } = require('./evaluator');
 const { sanitizeYakuTable, YAKU_DEFS, defaultYakuTable } = require('./yaku-table');
 
 const SEATS = 4;
@@ -20,7 +21,25 @@ const RED_DORA_NUMBERS = { three: 3, five: 5, seven: 7 };
 // 和了者の合計取得点がこれに満たなければ局を続ける（0 = 続けない）／一局で和了できる最大人数
 const MIN_WIN_TOTAL_OPTIONS = [0, 1000, 2000, 3900, 5200, 8000, 12000, 16000, 24000, 32000];
 const MAX_WINNERS_OPTIONS = [1, 2, 3];
-const DEFAULT_CONTINUATION = { minWinTotal: 8000, maxWinners: 3 };
+const DEFAULT_CONTINUATION = { minWinTotal: 8000, maxWinners: 2 };
+// 二家和・三家和を認めるか（認めないとき二家和は頭ハネ、三家和は途中流局）
+const DEFAULT_RON = { double: true, triple: true };
+// 途中流局（九種九牌・四風連打・四家立直・四開槓）を採用するか。初期値はすべてなし
+const DEFAULT_ABORTIVE_DRAWS = Object.fromEntries(ABORTIVE_DRAW_KEYS.map(k => [k, false]));
+
+// 点数計算: simple = 簡素化方式（符計算なし・本場の加算なし。初期値）、standard = 慣用方式（符計算あり）
+const DEFAULT_SCORING = 'simple';
+
+function sanitizeAbortiveDraws(settings) {
+  const raw = settings.abortiveDraws || {};
+  const out = {};
+  for (const k of ABORTIVE_DRAW_KEYS) {
+    let v = raw[k];
+    if (k === 'suukaikan' && typeof v !== 'boolean') v = settings.suukaikan; // 旧形式の設定
+    out[k] = typeof v === 'boolean' ? v : DEFAULT_ABORTIVE_DRAWS[k];
+  }
+  return out;
+}
 
 function sanitizeRedDora(raw) {
   const out = {};
@@ -38,11 +57,18 @@ function sanitizeSuperChantaSettings(settings = {}) {
   const cont = settings.continuation || {};
   const minWinTotal = Number(cont.minWinTotal);
   const maxWinners = Number(cont.maxWinners);
+  const ron = settings.ron || {};
   return {
     continuation: {
       minWinTotal: MIN_WIN_TOTAL_OPTIONS.includes(minWinTotal) ? minWinTotal : DEFAULT_CONTINUATION.minWinTotal,
       maxWinners: MAX_WINNERS_OPTIONS.includes(maxWinners) ? maxWinners : DEFAULT_CONTINUATION.maxWinners,
     },
+    ron: {
+      double: typeof ron.double === 'boolean' ? ron.double : DEFAULT_RON.double,
+      triple: typeof ron.triple === 'boolean' ? ron.triple : DEFAULT_RON.triple,
+    },
+    abortiveDraws: sanitizeAbortiveDraws(settings),
+    scoring: SCORING_MODES.includes(settings.scoring) ? settings.scoring : DEFAULT_SCORING,
     shieldSlots: SHIELD_SLOT_OPTIONS.includes(slots) ? slots : DEFAULT_SHIELD_SLOTS,
     yakuTable: sanitizeYakuTable(settings.yakuTable),
     redDora: sanitizeRedDora(settings.redDora),
@@ -62,6 +88,10 @@ function engineSettings(settings) {
     redDoraNumbers: Object.keys(RED_DORA_NUMBERS).filter(k => settings.redDora[k]).map(k => RED_DORA_NUMBERS[k]),
     minWinTotal: settings.continuation.minWinTotal,
     maxWinners: settings.continuation.maxWinners,
+    doubleRon: settings.ron.double,
+    tripleRon: settings.ron.triple,
+    abortiveDraws: { ...settings.abortiveDraws },
+    scoring: settings.scoring,
   };
   if (t.unlimited) return { ...base, timeControl: false };
   return { ...base, timeControl: true, standardMs: t.standardSec * 1000, reserveMs: t.reserveSec * 1000 };

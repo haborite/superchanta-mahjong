@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { evaluateWin } = require('../src/game/evaluator');
+const { evaluateWin, simpleLimitInfo } = require('../src/game/evaluator');
 const { defaultYakuTable, sanitizeYakuTable } = require('../src/game/yaku-table');
 const { SuperChantaEngine, createSuperChantaTiles, roundLabel } = require('../src/game/engine');
 const { decide } = require('../src/game/npc');
@@ -85,37 +85,54 @@ test('yaku: 三色同刻 6, 混老頭 6, 七対子 3 with four of a kind', () =>
   assert.deepEqual(waitKinds(P('1111m3377p5599s7z'), 0, { chiitoiQuads: true }).map(t => `${t.num}${t.type}`), ['7z']);
 });
 
-test('yaku: 二色同刻 2, not combined with 三色同刻', () => {
+test('yaku: 二同刻 2, not combined with 三色同刻', () => {
   let r = ev('333m333p567s789s1z', '1z');
-  assert.equal(hanOf(r, '二色同刻'), 2);
+  assert.equal(hanOf(r, '二同刻'), 2);
   r = ev('567s789s1z', '1z', {}, [M('pon', '555m'), M('pon', '555p')]);
-  assert.equal(hanOf(r, '二色同刻'), 2);
+  assert.equal(hanOf(r, '二同刻'), 2);
   r = ev('333m333p333s567s1z', '1z');
   assert.equal(hanOf(r, '三色同刻'), 6);
-  assert.equal(hanOf(r, '二色同刻'), undefined);
+  assert.equal(hanOf(r, '二同刻'), undefined);
   r = ev('333m333p333s567s1z', '1z', {}, [], { ...defaultYakuTable(), sanshokuDoukou: { closed: 0, open: 0 } });
-  assert.equal(hanOf(r, '二色同刻'), 2);
+  assert.equal(hanOf(r, '二同刻'), 2);
 });
 
-test('yaku: added yaku (十二落抬・五門斉・一色三順・三連刻・大于五・小于五)', () => {
+test('yaku: 双二同刻 4 (二同刻の形が2つ、食い下がりなし、二同刻とは複合しない)', () => {
+  let r = ev('333m333p777m5z', '5z', {}, [M('pon', '777p')]);
+  assert.equal(hanOf(r, '双二同刻'), 4);
+  assert.equal(hanOf(r, '二同刻'), undefined);
+  r = ev('333m777m5z', '5z', {}, [M('pon', '333s'), M('pon', '777p')]);
+  assert.equal(hanOf(r, '双二同刻'), 4);
+  // 同じ数の刻子が2色ずつでなければ二同刻のみ
+  r = ev('333m333p777m5z', '5z', {}, [M('pon', '888p')]);
+  assert.equal(hanOf(r, '双二同刻'), undefined);
+  assert.equal(hanOf(r, '二同刻'), 2);
+  // 無効にすると二同刻
+  r = ev('333m333p777m5z', '5z', {}, [M('pon', '777p')], { ...defaultYakuTable(), souNidoukou: { closed: 4, open: 4, enabled: false } });
+  assert.equal(hanOf(r, '二同刻'), 2);
+});
+
+test('yaku: added yaku (十二落抬・五門斉・三重順・三連刻・大于五・小于五)', () => {
   let r = ev('6z', '6z', {}, [M('chi', '123m'), M('pon', '999p'), M('minkan', '1111s'), M('pon', '777z')]);
   assert.equal(hanOf(r, '十二落抬'), 1);
-  assert.equal(hanOf(r, '一槓子'), undefined); // 一槓子は削除
+  assert.equal(hanOf(r, '一槓子'), 1);
   r = ev('123m456p789s11z55z', '5z');
   assert.equal(hanOf(r, '五門斉'), 2);
-  // 門前の同じ順子3組は、三連刻＋三暗刻（4+2翻）とも読めるので高い方になる
+  // 門前の同じ順子3組は、三連刻＋三暗刻（6+6翻）とも読めるので高い方になる
   r = ev('123m123m123m78p55s', '9p');
-  assert.equal(hanOf(r, '三連刻'), 4);
-  r = ev('123m123m123m78p55s', '9p', {}, [], { ...defaultYakuTable(), sanrenkou: { closed: 0, open: 0 } });
-  assert.equal(hanOf(r, '一色三順'), 4);
-  assert.equal(hanOf(r, '一盃口'), undefined); // 一色三順は一盃口と複合しない
+  assert.equal(hanOf(r, '三連刻'), 6);
+  assert.equal(hanOf(r, '三暗刻'), 6);
+  const noKou = { ...defaultYakuTable(), sanrenkou: { closed: 0, open: 0 }, sanankou: { closed: 0, open: 0 }, ryanankou: { closed: 0, open: 0 } };
+  r = ev('123m123m123m78p55s', '9p', {}, [], noKou);
+  assert.equal(hanOf(r, '三重順'), 6);
+  assert.equal(hanOf(r, '一盃口'), undefined); // 三重順は一盃口と複合しない
   r = ev('123m123m78p55s', '9p', {}, [M('chi', '123m')]);
-  assert.equal(hanOf(r, '一色三順'), 3);
+  assert.equal(hanOf(r, '三重順'), 5);
   r = ev('222m333m444m78p55s', '9p');
-  assert.equal(hanOf(r, '三連刻'), 4);
+  assert.equal(hanOf(r, '三連刻'), 6);
   r = ev('222m333m78p55s', '9p', {}, [M('pon', '444m')]);
-  assert.equal(hanOf(r, '三連刻'), 4); // 食い下がりなし
-  assert.equal(hanOf(r, '連刻'), undefined); // 三連刻と連刻は複合しない
+  assert.equal(hanOf(r, '三連刻'), 6); // 食い下がりなし
+  assert.equal(hanOf(r, '二連刻'), undefined); // 三連刻と二連刻は複合しない
   r = ev('678m789p666s78s88s', '9s');
   assert.equal(hanOf(r, '大于五'), 2);
   r = ev('123m22m234p444s12s', '3s');
@@ -124,31 +141,32 @@ test('yaku: added yaku (十二落抬・五門斉・一色三順・三連刻・�
   assert.equal(hanOf(r, '小于五'), 1);
 });
 
-test('yaku: 連刻1・双連刻4・三連刻4・四連刻 役満 (同じ色の連続した刻子)', () => {
+test('yaku: 二連刻2・双二連刻4・三連刻6・四連刻 役満 (同じ色の連続した刻子)', () => {
   let r = ev('222m333m567p78s55z', '9s');
-  assert.equal(hanOf(r, '連刻'), 1);
+  assert.equal(hanOf(r, '二連刻'), 2);
   r = ev('222m567p78s55z', '9s', {}, [M('pon', '333m')]);
-  assert.equal(hanOf(r, '連刻'), 1); // 鳴いても同じ
-  // 色が違えば連刻ではない
+  assert.equal(hanOf(r, '二連刻'), 2); // 鳴いても同じ
+  // 色が違えば二連刻ではない
   r = ev('222m333p567p78s55z', '9s', { isRiichi: true });
-  assert.equal(hanOf(r, '連刻'), undefined);
-  // 双連刻: 2組（色は同じでも違ってもよい）。連刻とは複合しない
+  assert.equal(hanOf(r, '二連刻'), undefined);
+  // 双二連刻: 2組（色は同じでも違ってもよい）。二連刻とは複合しない
   r = ev('222m333m666p5z', '5z', {}, [M('pon', '777p')]); // 門前だと四暗刻になるので1組は鳴く
-  assert.equal(hanOf(r, '双連刻'), 4);
-  assert.equal(hanOf(r, '連刻'), undefined);
+  assert.equal(hanOf(r, '双二連刻'), 4);
+  assert.equal(hanOf(r, '二連刻'), undefined);
   r = ev('222m333m666m88m55z', '8m');
-  assert.equal(hanOf(r, '双連刻'), undefined); // 666m と 888m は連続しない
+  assert.equal(hanOf(r, '双二連刻'), undefined); // 666m と 888m は連続しない
   r = ev('222m333m777m5z', '5z', {}, [M('pon', '888m')]);
-  assert.equal(hanOf(r, '双連刻'), 4);
+  assert.equal(hanOf(r, '双二連刻'), 4);
   // 四連刻は役満
   r = ev('222m333m444m5z', '5z', {}, [M('pon', '555m')]);
   assert.equal(hanOf(r, '四連刻'), 'Y1');
   r = ev('5z', '5z', {}, [M('pon', '222p'), M('pon', '333p'), M('pon', '444p'), M('pon', '555p')]);
   assert.equal(hanOf(r, '四連刻'), 'Y1');
-  // 四連刻を非採用にすると、双連刻・三連刻の高い方
+  // 四連刻を非採用にすると、双二連刻・三連刻の高い方
   r = ev('222m333m444m5z', '5z', {}, [M('pon', '555m')], { ...defaultYakuTable(), suurenkou: { closed: 1, open: 1, enabled: false } });
   assert.equal(r.yakumanCount, 0);
-  assert.ok(hanOf(r, '双連刻') === 4 || hanOf(r, '三連刻') === 4);
+  assert.equal(hanOf(r, '三連刻'), 6);
+  assert.equal(hanOf(r, '双二連刻'), undefined);
 });
 
 test('yaku: 三連対2・七連対 役満 (七対子の形だけ)', () => {
@@ -168,15 +186,72 @@ test('yaku: 三連対2・七連対 役満 (七対子の形だけ)', () => {
   assert.equal(r.yakumanCount, 0);
 });
 
-test('yaku: kantsu (二槓子2・三槓子 役満・四槓子 ダブル役満)', () => {
-  let r = ev('234m567p5s', '5s', {}, [M('minkan', '1111z'), M('ankan', '2222p')]);
+test('yaku: kantsu (一槓子1・二槓子2・三槓子6・四槓子 役満)', () => {
+  let r = ev('234m567p345s5s', '5s', {}, [M('minkan', '2222p')]);
+  assert.equal(hanOf(r, '一槓子'), 1);
+  r = ev('234m567p345s5s', '5s', {}, [M('ankan', '2222p')]);
+  assert.equal(hanOf(r, '一槓子'), 1);
+  r = ev('234m567p5s', '5s', {}, [M('minkan', '1111z'), M('ankan', '2222p')]);
   assert.equal(hanOf(r, '二槓子'), 2);
+  assert.equal(hanOf(r, '一槓子'), undefined); // 複合しない
   r = ev('234m5s', '5s', {}, [M('minkan', '1111z'), M('ankan', '2222p'), M('kakan', '9999s')]);
-  assert.equal(r.yakumanCount, 1);
-  assert.equal(hanOf(r, '三槓子'), 'Y1');
+  assert.equal(r.yakumanCount, 0);
+  assert.equal(hanOf(r, '三槓子'), 6);
+  assert.equal(hanOf(r, '二槓子'), undefined); // 複合しない
   r = ev('5s', '5s', {}, [M('minkan', '1111z'), M('ankan', '2222p'), M('kakan', '9999s'), M('minkan', '3333m')]);
-  assert.equal(r.yakumanCount, 2);
-  assert.equal(hanOf(r, '四槓子'), 'Y2');
+  assert.equal(r.yakumanCount, 1);
+  assert.equal(hanOf(r, '四槓子'), 'Y1');
+});
+
+test('yaku: 二暗刻2・三暗刻6 (複合しない)', () => {
+  let r = ev('222m777p234s56s11z', '7s');
+  assert.equal(hanOf(r, '二暗刻'), 2);
+  r = ev('222m777p999s56s11z', '7s');
+  assert.equal(hanOf(r, '三暗刻'), 6);
+  assert.equal(hanOf(r, '二暗刻'), undefined);
+  // ロンで完成した刻子は暗刻に数えない
+  r = ev('222m777p99s234s11z', '9s');
+  assert.equal(hanOf(r, '二暗刻'), 2);
+  assert.equal(hanOf(r, '三暗刻'), undefined);
+});
+
+test('yaku: 四重順 役満・一色連順 3/2・三色連順 2/1・三色通貫 2/1', () => {
+  let r = ev('234p234p234p78s55z', '9s');
+  assert.equal(r.yakumanCount, 0); // 同じ順子3組だけでは四重順ではない
+  r = ev('234p23p55z', '4p', {}, [M('chi', '234p'), M('chi', '234p')]);
+  assert.equal(hanOf(r, '四重順'), 'Y1');
+  // 一色連順：最小の数が1つずつ、または2つずつずれる
+  r = ev('123m234m345m78p55z', '9p');
+  assert.equal(hanOf(r, '一色連順'), 3);
+  r = ev('234m345m78p55z', '9p', {}, [M('chi', '123m')]);
+  assert.equal(hanOf(r, '一色連順'), 2);
+  r = ev('234m456m678m78p55z', '9p'); // 2つずつずれるものも認める
+  assert.equal(hanOf(r, '一色連順'), 3);
+  r = ev('123m345m567m78p55z', '9p');
+  assert.equal(hanOf(r, '一色連順'), 3);
+  r = ev('123m456m789m78p55z', '9p'); // 3つずつ（1・4・7）は一気通貫で、連順ではない
+  assert.equal(hanOf(r, '一色連順'), undefined);
+  r = ev('123m234m456m78p55z', '9p', { isRiichi: true }); // ずれ幅がそろっていない
+  assert.equal(hanOf(r, '一色連順'), undefined);
+  // 三色連順：3色に1組ずつ
+  r = ev('345m234p456s78s55z', '9s');
+  assert.equal(hanOf(r, '三色連順'), 2);
+  r = ev('234p456s78s55z', '9s', {}, [M('chi', '345m')]);
+  assert.equal(hanOf(r, '三色連順'), 1);
+  r = ev('234m456p678s78s55z', '9s'); // 2つずつずれるものも認める
+  assert.equal(hanOf(r, '三色連順'), 2);
+  r = ev('123m345p567s78s55z', '9s');
+  assert.equal(hanOf(r, '三色連順'), 2);
+  r = ev('123m345p678s78s55z', '9s', { isRiichi: true });
+  assert.equal(hanOf(r, '三色連順'), undefined);
+  // 三色通貫（花龍）
+  r = ev('456m123p789s78s55z', '9s');
+  assert.equal(hanOf(r, '三色通貫'), 2);
+  r = ev('123p789s78s55z', '9s', {}, [M('chi', '456m')]);
+  assert.equal(hanOf(r, '三色通貫'), 1);
+  r = ev('123m456m789m78s55z', '9s');
+  assert.equal(hanOf(r, '三色通貫'), undefined);
+  assert.equal(hanOf(r, '一気通貫'), 4);
 });
 
 test('yaku: open riichi is 1翻 and the table can be changed', () => {
@@ -266,6 +341,7 @@ test('engine: a discard to the shield space is not claimable and counts for furi
   assert.ok(e.handleAction(0, { type: 'discard', tileId: drawn, shield: true }).ok);
   assert.equal(e.players[0].shields.length, 1);
   assert.equal(e.players[0].discards.length, 0);
+  assert.equal(e.players[0].shields[0].riverIndex, 0); // 河の空白表示の位置
   assert.equal(e.state, 'turn'); // 鳴き・ロンの確認なしで次の人へ
   assert.equal(e.turnPlayer, 1);
   assert.ok(e.players[0].discardKinds.has('7z'));
@@ -488,7 +564,7 @@ test('engine: the round ends when the winners gain enough or the winner limit is
   assert.equal(e.honba, 1);
 });
 
-test('engine: triple ron is a win settled at once (no 三家和)', () => {
+test('engine: triple ron is a win settled at once (三家和 allowed by default)', () => {
   const e = newEngine();
   for (const i of [1, 2, 3]) e.players[i].hand = P(CHEAP);
   setTurn(e, 0, NOTEN13, '5s');
@@ -498,6 +574,90 @@ test('engine: triple ron is a win settled at once (no 三家和)', () => {
   assert.equal(e.result.wins.length, 3);
   assert.equal(e.result.continues, false); // 3人和了で上限
   assert.equal(e.result.deltas.reduce((a, b) => a + b, 0), 0);
+});
+
+test('engine: without 三家和, a triple ron is an abortive draw', () => {
+  const e = newEngine({ tripleRon: false });
+  for (const i of [1, 2, 3]) e.players[i].hand = P(CHEAP);
+  setTurn(e, 0, NOTEN13, '5s');
+  e.handleAction(0, { type: 'discard', tileId: e.players[0].drawnTileId });
+  respondClaims(e, [1, 2, 3]);
+  assert.equal(e.result.kind, 'ryukyoku');
+  assert.equal(e.result.reason, 'sanchaho');
+  assert.deepEqual(e.result.deltas, [0, 0, 0, 0]);
+  assert.equal(e.result.renchan, true);
+  // 二家和は認めたまま
+  const d = newEngine({ tripleRon: false });
+  for (const i of [1, 3]) d.players[i].hand = P(CHEAP);
+  d.players[2].hand = P(NOTEN13);
+  setTurn(d, 0, NOTEN13, '5s');
+  d.handleAction(0, { type: 'discard', tileId: d.players[0].drawnTileId });
+  respondClaims(d, [1, 3]);
+  assert.equal(d.result.kind, 'win');
+  assert.equal(d.result.wins.length, 2);
+});
+
+test('engine: without 二家和, a double ron goes to the player nearest the discarder (頭ハネ)', () => {
+  const e = newEngine({ doubleRon: false });
+  for (const i of [2, 3]) e.players[i].hand = P(CHEAP);
+  e.players[0].hand = P(NOTEN13);
+  setTurn(e, 1, NOTEN13, '5s');
+  e.handleAction(1, { type: 'discard', tileId: e.players[1].drawnTileId });
+  respondClaims(e, [2, 3]);
+  assert.equal(e.result.kind, 'win');
+  assert.deepEqual(e.result.wins.map(w => w.winner), [2]);
+  assert.equal(e.result.deltas[3], 0);
+});
+
+test('engine: 四開槓 is an abortive draw only when enabled, and a fifth kan is never allowed', () => {
+  for (const suukaikan of [false, true]) {
+    const e = newEngine(suukaikan ? { abortiveDraws: { suukaikan } } : {});
+    e.kanOwners = [0, 1, 1, 2];
+    for (const i of [1, 2, 3]) e.players[i].hand = P(NOTEN13);
+    setTurn(e, 0, '1111m3579p2468s1z', '1z');
+    assert.equal(e.getActions(0).ankan.length, 0); // 5回目の槓はできない
+    e.handleAction(0, { type: 'discard', tileId: e.players[0].drawnTileId });
+    respondClaims(e);
+    if (suukaikan) {
+      assert.equal(e.result.kind, 'ryukyoku');
+      assert.equal(e.result.reason, 'suukaikan');
+    } else {
+      assert.equal(e.state, 'turn');
+      assert.equal(e.turnPlayer, 1);
+    }
+  }
+});
+
+test('engine: 九種九牌 can be declared only when enabled', () => {
+  for (const kyuushu of [false, true]) {
+    const e = newEngine(kyuushu ? { abortiveDraws: { kyuushu } } : {});
+    setTurn(e, 0, '19m19p19s1234z258m', '5z');
+    e.uninterrupted = true;
+    e._enterTurn(0);
+    assert.equal(e.getActions(0).kyuushu, kyuushu);
+    const res = e.handleAction(0, { type: 'kyuushu' });
+    assert.equal(res.ok, kyuushu);
+    if (kyuushu) assert.equal(e.result.reason, 'kyuushu');
+  }
+});
+
+test('engine: 四風連打 and 四家立直 are abortive draws only when enabled', () => {
+  for (const on of [false, true]) {
+    const e = newEngine(on ? { abortiveDraws: { suufon: true } } : {});
+    for (const i of [1, 2, 3]) e.players[i].hand = P(NOTEN13);
+    e.firstWinds = P('1z1z1z1z');
+    e._afterDiscardResolved(3);
+    if (on) assert.equal(e.result.reason, 'suufon');
+    else assert.equal(e.state, 'turn');
+  }
+  for (const on of [false, true]) {
+    const e = newEngine(on ? { abortiveDraws: { suucha: true } } : {});
+    e.firstWinds = null;
+    for (const pl of e.players) pl.riichi = true;
+    e._afterDiscardResolved(3);
+    if (on) assert.equal(e.result.reason, 'suucha');
+    else assert.equal(e.state, 'turn');
+  }
 });
 
 test('engine: the end check runs after every settlement, even mid-round', () => {
@@ -619,13 +779,84 @@ test('room: settings are sanitized', () => {
   assert.equal(s.yakuTable.chiitoitsu.closed, 4);
   assert.equal(sanitizeSuperChantaSettings({ shieldSlots: 0 }).shieldSlots, 0);
   assert.deepEqual(s.redDora, { three: false, five: false, seven: false });
-  assert.deepEqual(s.continuation, { minWinTotal: 8000, maxWinners: 3 });
+  assert.deepEqual(s.continuation, { minWinTotal: 8000, maxWinners: 2 });
+  assert.deepEqual(s.ron, { double: true, triple: true });
+  assert.deepEqual(s.abortiveDraws, { kyuushu: false, suufon: false, suucha: false, suukaikan: false });
+  assert.equal(s.scoring, 'simple');
+  assert.equal(sanitizeSuperChantaSettings({ scoring: 'standard' }).scoring, 'standard');
+  assert.equal(sanitizeSuperChantaSettings({ scoring: 'x' }).scoring, 'simple');
+  const r = sanitizeSuperChantaSettings({ ron: { double: false, triple: 'no' }, abortiveDraws: { kyuushu: true, suucha: 1 } });
+  assert.deepEqual(r.ron, { double: false, triple: true });
+  assert.deepEqual(r.abortiveDraws, { kyuushu: true, suufon: false, suucha: false, suukaikan: false });
+  // 旧形式（suukaikan を直接指定）も受け付ける
+  assert.equal(sanitizeSuperChantaSettings({ suukaikan: true }).abortiveDraws.suukaikan, true);
   assert.deepEqual(sanitizeSuperChantaSettings({ continuation: { minWinTotal: 12000, maxWinners: 2 } }).continuation, { minWinTotal: 12000, maxWinners: 2 });
-  assert.deepEqual(sanitizeSuperChantaSettings({ continuation: { minWinTotal: 7, maxWinners: 4 } }).continuation, { minWinTotal: 8000, maxWinners: 3 });
+  assert.deepEqual(sanitizeSuperChantaSettings({ continuation: { minWinTotal: 7, maxWinners: 4 } }).continuation, { minWinTotal: 8000, maxWinners: 2 });
   assert.deepEqual(sanitizeSuperChantaSettings({ redDora: { three: true, five: true, seven: 'x' } }).redDora, { three: true, five: true, seven: false });
   assert.equal(s.yakuTable.chiitoitsu.enabled, true);
   const off = sanitizeSuperChantaSettings({ yakuTable: { chiitoitsu: { enabled: false }, tanyao: { enabled: 'no' } } }).yakuTable;
   assert.equal(off.chiitoitsu.enabled, false);
   assert.equal(off.chiitoitsu.closed, 3);
   assert.equal(off.tanyao.enabled, true);
+});
+
+test('scoring: 簡素化方式 (符計算なし) の点数と表記', () => {
+  const child = han => simpleLimitInfo(han).base * 4;
+  const dealer = han => simpleLimitInfo(han).base * 6;
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 12, 15, 16, 17, 30].map(child),
+    [1000, 2000, 4000, 8000, 10000, 12000, 14000, 16000, 24000, 30000, 32000, 32000, 32000]);
+  assert.deepEqual([1, 2, 3, 4, 5, 13, 16, 20].map(dealer), [1500, 3000, 6000, 12000, 15000, 39000, 48000, 48000]);
+  assert.deepEqual([1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 15, 16, 17].map(h => simpleLimitInfo(h).label),
+    ['', '', '満貫', '満貫超え', '跳満', '跳満超え', '倍満', '倍満超え', '倍満超え', '三倍満', '三倍満超え', '三倍満超え', '数え役満', '数え役満']);
+  // 生の翻数はそのまま、符は出さない
+  const r = evaluateWin({
+    hand13: P('123m456m789m34p99s'), winTile: P('2p')[0], melds: [], scoring: 'simple',
+    ctx: { seatWind: 2, roundWind: 1, doraIndicators: [], uraIndicators: [], isTsumo: true },
+  });
+  assert.equal(r.han, 6); // 一気通貫4・平和1・門前清自摸和1
+  assert.equal(r.fu, null);
+  assert.equal(r.basePoints, 3000);
+  assert.equal(r.label, '跳満');
+});
+
+test('engine: 簡素化方式 is the default; no honba bonus and no rounding to 100', () => {
+  for (const scoring of [undefined, 'standard']) {
+    const e = newEngine(scoring ? { scoring } : {});
+    assert.equal(e.scoring, scoring || 'simple');
+    e.honba = 2;
+    setTurn(e, 1, '123m456m789m34p99s', '2p');
+    assert.ok(e.handleAction(1, { type: 'tsumo' }).ok);
+    const w = e.result.wins[0];
+    const d = e.result.deltas;
+    if (scoring) {
+      assert.ok(w.fu > 0);
+      assert.equal(d[0], -(Math.ceil(w.basePoints * 2 / 100) * 100 + 200));
+    } else {
+      assert.equal(w.fu, null);
+      assert.equal(w.basePoints, simpleLimitInfo(w.han).base);
+      assert.equal(d[0], -w.basePoints * 2);
+      assert.equal(d[2], -w.basePoints);
+      assert.equal(w.basePayment, w.basePoints * 4);
+    }
+  }
+});
+
+test('engine: riichi is established even when the declaration tile is ronned', () => {
+  const e = newEngine();
+  for (const i of [0, 3]) e.players[i].hand = P(NOTEN13);
+  e.players[2].hand = P(CHEAP); // 2-5s 待ち
+  setTurn(e, 1, '123m456m789m34p99s', '5s');
+  const drawn = e.players[1].drawnTileId;
+  assert.ok(e.handleAction(1, { type: 'discard', tileId: drawn, riichi: true }).ok);
+  const before = [...e.scores];
+  respondClaims(e, [2]);
+  const d = e.players[1].discards[e.players[1].discards.length - 1];
+  assert.equal(d.ronTile, true);
+  assert.equal(d.riichi, true);
+  assert.equal(e.players[1].riichi, true);
+  // 立直棒（1,000点）は和了者が受け取る
+  const win = e.result.wins[0];
+  assert.equal(win.kyoutakuGained, 1);
+  assert.equal(e.scores[1], before[1] - 1000 - win.basePayment); // 簡素化方式は本場の加算なし
+  assert.equal(e.kyoutaku, 0);
 });
