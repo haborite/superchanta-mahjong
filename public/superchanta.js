@@ -37,6 +37,11 @@
     img.draggable = false;
     if (!t) {
       d.classList.add('back');
+      if (opts.redBack) {
+        d.classList.add('red-back');
+        d.setAttribute('role', 'img');
+        d.setAttribute('aria-label', '赤背ドラ');
+      }
       img.src = '/images/tiles/Back.svg';
       img.alt = '';
     } else {
@@ -88,7 +93,7 @@
     prefs: {
       name: '',
       time: { unlimited: false, standardSec: 5, reserveSec: 10 },
-      shieldSlots: 1, yakuTable: null, redDora: null, continuation: null, ron: null, abortiveDraws: null, scoring: null,
+      shieldSlots: 1, yakuTable: null, redDora: null, dora: null, continuation: null, ron: null, abortiveDraws: null, scoring: null,
       riverGaps: true, // 鳴かれた牌・盾牌に置いた牌の跡を河に空白として残す
       ...loadJSON(PREF_KEY, {}),
     },
@@ -194,7 +199,9 @@
   const SHIELD_SLOT_OPTIONS = [0, 1, 2, 3, 4];
   const MIN_WIN_TOTAL_OPTIONS = [0, 1000, 2000, 3900, 5200, 8000, 12000, 16000, 24000, 32000];
   const MAX_WINNERS_OPTIONS = [1, 2, 3];
-  const RED_DORA_INPUTS = [['setRed3', 'three'], ['setRed5', 'five'], ['setRed7', 'seven']];
+  const RED_DORA_INPUTS = [['setRed3', 'three'], ['setRed5', 'five'], ['setRed7', 'seven'], ['setRedBack', 'redBack']];
+  const DORA_INPUTS = [['setOmoteDora', 'omote'], ['setUraDora', 'ura'],
+    ['setKanDora', 'kan'], ['setKanUraDora', 'kanUra']];
   const ABORTIVE_DRAW_INPUTS = [['setKyuushu', 'kyuushu'], ['setSuufon', 'suufon'], ['setSuucha', 'suucha'], ['setSuukaikan', 'suukaikan']];
 
   function isHost() { return !!app.session && app.session.playerIdx === 0; }
@@ -221,7 +228,11 @@
     $('setShieldSlots').value = String(settings.shieldSlots);
     $('setShieldSlots').disabled = !host;
     for (const [id, k] of RED_DORA_INPUTS) {
-      $(id).checked = !!(settings.redDora && settings.redDora[k]);
+      $(id).checked = settings.redDora?.[k] ?? (k === 'redBack');
+      $(id).disabled = !host;
+    }
+    for (const [id, k] of DORA_INPUTS) {
+      $(id).checked = settings.dora?.[k] !== false;
       $(id).disabled = !host;
     }
     const cont = settings.continuation || { minWinTotal: 8000, maxWinners: 2 };
@@ -317,6 +328,7 @@
       },
       shieldSlots: Number($('setShieldSlots').value),
       redDora: Object.fromEntries(RED_DORA_INPUTS.map(([id, k]) => [k, $(id).checked])),
+      dora: Object.fromEntries(DORA_INPUTS.map(([id, k]) => [k, $(id).checked])),
       continuation: { minWinTotal: Number($('setMinWinTotal').value), maxWinners: Number($('setMaxWinners').value) },
       ron: { double: $('setDoubleRon').checked, triple: $('setTripleRon').checked },
       abortiveDraws: Object.fromEntries(ABORTIVE_DRAW_INPUTS.map(([id, k]) => [k, $(id).checked])),
@@ -354,7 +366,7 @@
       if (typeof imported.suukaikan === 'boolean') {
         picked.abortiveDraws = { ...cur.abortiveDraws, suukaikan: imported.suukaikan };
       }
-      for (const k of ['time', 'shieldSlots', 'redDora', 'continuation', 'ron', 'abortiveDraws', 'scoring', 'yakuTable']) {
+      for (const k of ['time', 'shieldSlots', 'redDora', 'dora', 'continuation', 'ron', 'abortiveDraws', 'scoring', 'yakuTable']) {
         if (!(k in imported)) continue;
         const v = imported[k];
         // 一部の項目だけ書かれていれば、残りは現在の値
@@ -379,6 +391,7 @@
     app.prefs.yakuTable = settings.yakuTable;
     app.prefs.yakuTableVersion = YAKU_TABLE_VERSION;
     app.prefs.redDora = settings.redDora;
+    app.prefs.dora = settings.dora;
     app.prefs.continuation = settings.continuation;
     app.prefs.ron = settings.ron;
     app.prefs.abortiveDraws = settings.abortiveDraws;
@@ -578,9 +591,11 @@
       if (p.drawnTile) box.appendChild(tileEl(p.drawnTile, { cls: 'drawn' }));
       if (p.won) box.appendChild(tileEl(p.won.winTile, { cls: 'drawn win-highlight', tag: p.won.isTsumo ? 'ツモ' : 'ロン' }));
     } else {
-      const n = p.handCount - (p.hasDrawn ? 1 : 0);
-      for (let k = 0; k < n; k++) box.appendChild(tileEl(null));
-      if (p.hasDrawn) box.appendChild(tileEl(null, { cls: 'drawn' }));
+      const firstRed = p.handCount - (p.redBackCount || 0);
+      for (let k = 0; k < p.handCount; k++) {
+        const drawn = p.hasDrawn && k === p.handCount - 1;
+        box.appendChild(tileEl(null, { cls: drawn ? 'drawn' : '', redBack: k >= firstRed }));
+      }
     }
   }
 
@@ -933,15 +948,17 @@
     hand.appendChild(wt);
     box.appendChild(hand);
     const dora = el('div', 'result-dora');
-    const d1 = el('div', '', 'ドラ表示 ');
-    d1.appendChild(tileRow(r.doraIndicators, 'tiny'));
-    dora.appendChild(d1);
+    if (r.doraIndicators.length) {
+      const d1 = el('div', '', 'ドラ表示 ');
+      d1.appendChild(tileRow(r.doraIndicators, 'tiny'));
+      dora.appendChild(d1);
+    }
     if (w.uraIndicators && w.uraIndicators.length) {
       const d2 = el('div', '', '裏ドラ表示 ');
       d2.appendChild(tileRow(w.uraIndicators, 'tiny'));
       dora.appendChild(d2);
     }
-    box.appendChild(dora);
+    if (dora.childElementCount) box.appendChild(dora);
     const ul = el('ul', 'yaku-list');
     for (const y of w.yaku) {
       const li = el('li', y.isDora ? 'dora' : '');
@@ -1172,7 +1189,8 @@
       turnPlayer: e.p != null ? e.p : f.tp,
       promptSeq: 0,
       players,
-      wall: { remaining: f.n, dora: round.dora.slice(0, f.dc).map(T) },
+      wall: { remaining: f.n, dora: round.dora.slice(0, f.dc)
+        .filter((_, i) => pf.settings?.dora?.[i === 0 ? 'omote' : 'kan'] !== false).map(T) },
       claim: isDiscard ? { from: e.p, tile: T(e.t), kind: 'discard' } : null,
       actions: null,
       clocks: {},
@@ -1392,7 +1410,8 @@
       const sel = $(id);
       for (const v of opts) sel.appendChild(Object.assign(document.createElement('option'), { value: String(v), textContent: v >= 1000 ? fmt(v) : String(v) }));
     }
-    for (const id of ['setUnlimited', 'setStandard', 'setReserve', 'setShieldSlots', 'setRed3', 'setRed5', 'setRed7',
+    for (const id of ['setUnlimited', 'setStandard', 'setReserve', 'setShieldSlots',
+      ...RED_DORA_INPUTS.map(([id]) => id), ...DORA_INPUTS.map(([id]) => id),
       'setMinWinTotal', 'setMaxWinners', 'setDoubleRon', 'setTripleRon', 'setKyuushu', 'setSuufon', 'setSuucha', 'setSuukaikan', 'setScoring']) $(id).addEventListener('change', sendSettings);
     $('btnSettingsExport').addEventListener('click', exportSettings);
     $('btnSettingsImport').addEventListener('click', () => $('settingsFile').click());
@@ -1440,7 +1459,7 @@
         settings: {
           time: app.prefs.time, shieldSlots: app.prefs.shieldSlots,
           yakuTable: app.prefs.yakuTableVersion === YAKU_TABLE_VERSION ? app.prefs.yakuTable : null,
-          redDora: app.prefs.redDora, continuation: app.prefs.continuation,
+          redDora: app.prefs.redDora, dora: app.prefs.dora, continuation: app.prefs.continuation,
           ron: app.prefs.ron, abortiveDraws: app.prefs.abortiveDraws, suukaikan: app.prefs.suukaikan,
           scoring: app.prefs.scoring,
         },

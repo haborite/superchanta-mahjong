@@ -11,7 +11,7 @@ const YAKU_DEFS = [
   { key: 'doubleRiichi', name: 'ダブル立直', closed: 2, open: null, group: '状況' },
   { key: 'openRiichi', name: 'オープン立直', closed: 1, open: null, group: '状況' },
   { key: 'ippatsu', name: '一発', closed: 1, open: null, group: '状況' },
-  { key: 'menzenTsumo', name: '門前清自摸和', closed: 1, open: null, group: '状況' },
+  { key: 'menzenTsumo', name: '門前清自摸和', closed: 1, open: null, enabled: false, group: '状況' },
   { key: 'haitei', name: '海底摸月', closed: 1, open: 1, group: '状況' },
   { key: 'houtei', name: '河底撈魚', closed: 1, open: 1, group: '状況' },
   { key: 'rinshan', name: '嶺上開花', closed: 1, open: 1, group: '状況' },
@@ -22,31 +22,38 @@ const YAKU_DEFS = [
   { key: 'yakuhai', name: '役牌（三元牌・自風・場風、1組ごと）', short: '役牌', closed: 1, open: 1, group: '手役' },
   { key: 'iipeikou', name: '一盃口', closed: 2, open: 1, group: '手役' },
   { key: 'ryanpeikou', name: '二盃口', closed: 6, open: 5, group: '手役' },
-  { key: 'isshokuSanjun', name: '三重順', closed: 6, open: 5, group: '手役' },
+  { key: 'isshokuSanjun', name: '一色三同順', closed: 6, open: 5, group: '手役' },
   { key: 'sanshoku', name: '三色同順', closed: 3, open: 2, group: '手役' },
-  { key: 'isshokuSanbukou', name: '一色連順', closed: 3, open: 2, group: '手役' },
-  { key: 'sanshokuSanbukou', name: '三色連順', closed: 2, open: 1, group: '手役' },
+  { key: 'nishokuDoujun', name: '二色同順', closed: 1, open: 1, enabled: false, group: '手役' },
+  { key: 'doubleNishokuDoujun', name: 'ダブル二色同順', closed: 2, open: 2, enabled: false, group: '手役' },
+  { key: 'isshokuSanbukou', name: '一色連順', closed: 1, open: 1, group: '手役' },
+  { key: 'sanshokuSanbukou', name: '三色連順', closed: 1, open: 1, group: '手役' },
   { key: 'ittsu', name: '一気通貫', closed: 4, open: 3, group: '手役' },
+  { key: 'laoshaofu', name: '老少副', closed: 1, open: 1, group: '手役' },
+  { key: 'doubleLaoshaofu', name: 'ダブル老少副', closed: 2, open: 2, group: '手役' },
+  { key: 'juujikyou', name: '十字鏡', closed: 4, open: null, group: '手役' },
   { key: 'sanshokuTsuukan', name: '三色通貫', closed: 2, open: 1, group: '手役' },
   { key: 'chanta', name: '混全帯么九', closed: 4, open: 3, group: '手役' },
   { key: 'junchan', name: '純全帯么九', closed: 6, open: 5, group: '手役' },
   { key: 'honroutou', name: '混老頭', closed: 6, open: 6, group: '手役' },
   { key: 'chiitoitsu', name: '七対子', closed: 3, open: null, group: '手役' },
+  { key: 'sanshokuDoutsui', name: '三色同対', closed: 2, open: null, group: '手役' },
+  { key: 'doubleSanshokuDoutsui', name: 'ダブル三色同対', closed: 4, open: null, group: '手役' },
   { key: 'toitoi', name: '対々和', closed: 2, open: 2, group: '手役' },
-  { key: 'ryanankou', name: '二暗刻', closed: 2, open: 2, group: '手役' },
-  { key: 'sanankou', name: '三暗刻', closed: 6, open: 6, group: '手役' },
+  { key: 'ryanankou', name: '二暗刻', closed: 1, open: 1, group: '手役' },
+  { key: 'sanankou', name: '三暗刻', closed: 2, open: 2, group: '手役' },
   { key: 'sanshokuDoukou', name: '三色同刻', closed: 6, open: 6, group: '手役' },
-  { key: 'nishokuDoukou', name: '二同刻', closed: 2, open: 2, group: '手役' },
-  { key: 'souNidoukou', name: '双二同刻', closed: 4, open: 4, group: '手役' },
-  { key: 'renkou', name: '二連刻', closed: 2, open: 2, group: '手役' },
-  { key: 'sourenkou', name: '双二連刻', closed: 4, open: 4, group: '手役' },
+  { key: 'nishokuDoukou', name: '二色同刻', closed: 1, open: 1, group: '手役' },
+  { key: 'souNidoukou', name: 'ダブル二色同刻', closed: 2, open: 2, group: '手役' },
+  { key: 'renkou', name: '二連刻', closed: 1, open: 1, enabled: false, group: '手役' },
+  { key: 'sourenkou', name: 'ダブル二連刻', closed: 2, open: 2, enabled: false, group: '手役' },
   { key: 'sanrenkou', name: '三連刻', closed: 6, open: 6, group: '手役' },
-  { key: 'sanrentai', name: '三連対', closed: 2, open: null, group: '手役' },
+  { key: 'sanrentai', name: '連三対', closed: 2, open: null, group: '手役' },
   { key: 'shousangen', name: '小三元', closed: 2, open: 2, group: '手役' },
   { key: 'honitsu', name: '混一色', closed: 3, open: 2, group: '手役' },
   { key: 'chinitsu', name: '清一色', closed: 6, open: 5, group: '手役' },
-  { key: 'daiyuuu', name: '大于五', closed: 2, open: 1, group: '手役' },
-  { key: 'shouyuuu', name: '小于五', closed: 2, open: 1, group: '手役' },
+  { key: 'daiyuuu', name: '大于五', closed: 2, open: 1, enabled: false, group: '手役' },
+  { key: 'shouyuuu', name: '小于五', closed: 2, open: 1, enabled: false, group: '手役' },
   { key: 'uumensai', name: '五門斉', closed: 2, open: 2, group: '手役' },
   { key: 'shiiaru', name: '十二落抬', closed: null, open: 1, group: '手役' },
   { key: 'iikantsu', name: '一槓子', closed: 1, open: 1, group: '手役' },
@@ -55,12 +62,12 @@ const YAKU_DEFS = [
   // 役満（値は役満の倍数）
   { key: 'suukantsu', name: '四槓子', closed: 1, open: 1, kind: 'yakuman', group: '役満' },
   { key: 'suurenkou', name: '四連刻', closed: 1, open: 1, kind: 'yakuman', group: '役満' },
-  { key: 'suujuujun', name: '四重順', closed: 1, open: 1, kind: 'yakuman', group: '役満' },
-  { key: 'shichirentai', name: '七連対', closed: 1, open: null, kind: 'yakuman', group: '役満' },
+  { key: 'suujuujun', name: '一色四同順', closed: 1, open: 1, kind: 'yakuman', group: '役満' },
+  { key: 'shichirentai', name: '連七対', closed: 1, open: null, kind: 'yakuman', group: '役満' },
   { key: 'kokushi', name: '国士無双', closed: 1, open: null, kind: 'yakuman', group: '役満' },
-  { key: 'kokushi13', name: '国士無双十三面待ち', closed: 2, open: null, kind: 'yakuman', group: '役満' },
+  { key: 'kokushi13', name: '国士無双十三面待ち', closed: 2, open: null, kind: 'yakuman', enabled: false, group: '役満' },
   { key: 'suuankou', name: '四暗刻', closed: 1, open: null, kind: 'yakuman', group: '役満' },
-  { key: 'suuankouTanki', name: '四暗刻単騎', closed: 2, open: null, kind: 'yakuman', group: '役満' },
+  { key: 'suuankouTanki', name: '四暗刻単騎', closed: 2, open: null, kind: 'yakuman', enabled: false, group: '役満' },
   { key: 'daisangen', name: '大三元', closed: 1, open: 1, kind: 'yakuman', group: '役満' },
   { key: 'shousuushii', name: '小四喜', closed: 1, open: 1, kind: 'yakuman', group: '役満' },
   { key: 'daisuushii', name: '大四喜', closed: 2, open: 2, kind: 'yakuman', group: '役満' },
@@ -79,7 +86,7 @@ const MAX_YAKUMAN = 6;
 
 function defaultYakuTable() {
   const t = {};
-  for (const d of YAKU_DEFS) t[d.key] = { closed: d.closed, open: d.open, enabled: true };
+  for (const d of YAKU_DEFS) t[d.key] = { closed: d.closed, open: d.open, enabled: d.enabled !== false };
   return t;
 }
 
@@ -91,7 +98,7 @@ function sanitizeYakuTable(raw) {
   for (const d of YAKU_DEFS) {
     const r = raw[d.key];
     if (!r || typeof r !== 'object') continue;
-    if (r.enabled === false) t[d.key].enabled = false;
+    if (typeof r.enabled === 'boolean') t[d.key].enabled = r.enabled;
     const max = d.kind === 'yakuman' ? MAX_YAKUMAN : MAX_HAN;
     for (const side of ['closed', 'open']) {
       if (d[side] === null) continue;

@@ -132,6 +132,33 @@ function pairRuns(allTiles) {
   return runs;
 }
 
+// 面子を使い回さずに、条件を満たすペアを最大何組作れるか数える。
+function countSequencePairs(seqs, matches) {
+  let count = 0;
+  for (let i = 0; i < seqs.length; i++) {
+    for (let j = i + 1; j < seqs.length; j++) {
+      if (!matches(seqs[i], seqs[j])) continue;
+      count = 1;
+      if (seqs.length === 4 && matches(...seqs.filter((_, k) => k !== i && k !== j))) return 2;
+    }
+  }
+  return count;
+}
+
+function isJuujikyou(groups, pair) {
+  const suits = [...new Set(groups.map(g => g.tiles[0].type))];
+  if (suits.length !== 2 || suits.includes('z')) return false;
+  if (!isHonor(pair) && (pair.num !== 5 || suits.includes(pair.type))) return false;
+  const bySuit = suits.map(suit => groups.filter(g => g.tiles[0].type === suit)
+    .map(g => ({ kind: g.kind, size: g.tiles.length, start: seqStart(g) }))
+    .sort((a, b) => a.start - b.start));
+  if (bySuit.some(gs => gs.length !== 2)) return false;
+  const [[a, b], other] = bySuit;
+  return a.kind === b.kind && a.size === b.size && a.start < b.start
+    && a.start + b.start === (a.kind === 'seq' ? 8 : 10)
+    && bySuit[0].every((g, i) => g.kind === other[i].kind && g.size === other[i].size && g.start === other[i].start);
+}
+
 function isValueWind(t, ctx) {
   return isWind(t) && (t.num === ctx.seatWind || t.num === ctx.roundWind);
 }
@@ -208,6 +235,14 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
     if (maxPairRun >= 7) addY('shichirentai');
     if (yakuman.length) return { yakuman, yaku: [], fu: 0, allTiles };
     add('chiitoitsu');
+    const counts = kindCounts(allTiles);
+    let samePairs = 0;
+    for (let num = 1; num <= 9; num++) {
+      const copies = Math.min(...SUIT_TYPES.map(type => counts.get(tileKind({ type, num })) || 0));
+      samePairs += Math.floor(copies / 2);
+    }
+    if (samePairs) addBest(samePairs >= 2
+      ? ['sanshokuDoutsui', 'doubleSanshokuDoutsui'] : ['sanshokuDoutsui']);
     if (maxPairRun >= 3) add('sanrentai'); // 七対子の形のときだけ（順子として読むときは成立しない）
     situational();
     compositionYaku(allTiles, add);
@@ -272,11 +307,11 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   if (pinfu) add('pinfu');
   compositionYaku(allTiles, add);
 
-  // 一盃口・二盃口・三重順（鳴きありでも成立）
+  // 一盃口・二盃口・一色三同順（鳴きありでも成立）
   const peiko = [...seqKeys.values()].reduce((s, v) => s + Math.floor(v / 2), 0);
   const peikoKey = peiko >= 2 ? 'ryanpeikou' : peiko === 1 ? 'iipeikou' : null;
   if (maxSame >= 3) {
-    // 三重順は一盃口を含むので複合しない。4組同じ（四重順を非採用のとき）なら二盃口との高い方
+    // 一色三同順は一盃口を含むので複合しない。4組同じ（一色四同順を非採用のとき）なら二盃口との高い方
     if (peikoKey === 'ryanpeikou' && val('ryanpeikou') > val('isshokuSanjun')) add('ryanpeikou');
     else add('isshokuSanjun');
   } else if (peikoKey) {
@@ -291,7 +326,15 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   }
 
   if (SUIT_TYPES.some(s => hasSeq(s, 1) && hasSeq(s, 4) && hasSeq(s, 7))) add('ittsu');
-  if ([1, 2, 3, 4, 5, 6, 7].some(n => SUIT_TYPES.every(s => hasSeq(s, n)))) add('sanshoku');
+  const doujun = countSequencePairs(seqs, (a, b) =>
+    a.tiles[0].type !== b.tiles[0].type && seqStart(a) === seqStart(b));
+  const threeColorDoujun = [1, 2, 3, 4, 5, 6, 7].some(n => SUIT_TYPES.every(s => hasSeq(s, n)));
+  addBest([doujun >= 1 && 'nishokuDoujun', doujun === 2 && 'doubleNishokuDoujun',
+    threeColorDoujun && 'sanshoku'].filter(Boolean));
+  const laoshaofu = countSequencePairs(seqs, (a, b) =>
+    a.tiles[0].type === b.tiles[0].type && Math.abs(seqStart(a) - seqStart(b)) === 6);
+  if (laoshaofu) addBest(laoshaofu === 2 ? ['laoshaofu', 'doubleLaoshaofu'] : ['laoshaofu']);
+  if (menzen && isJuujikyou(groups, pair[0])) add('juujikyou');
   // 連順：最小の数が1つずつ（n, n+1, n+2）または2つずつ（n, n+2, n+4）ずれる順子3組
   const RENJUN = [];
   for (const step of [1, 2]) for (let n = 1; n + 2 * step <= 7; n++) RENJUN.push([n, n + step, n + 2 * step]);
@@ -301,7 +344,7 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   const threeColors = nums => SUIT_PERMS.some(perm => perm.every((s, k) => hasSeq(s, nums[k])));
   if (RENJUN.some(threeColors)) add('sanshokuSanbukou');
   if (threeColors([1, 4, 7])) add('sanshokuTsuukan');
-  // 三色同刻・二同刻・双二同刻（2色以上にある同じ数の刻子。互いに複合せず高い方）
+  // 三色同刻・二色同刻・ダブル二色同刻（2色以上にある同じ数の刻子。互いに複合せず高い方）
   const doukouColorCounts = [];
   for (let n = 1; n <= 9; n++) {
     const c = SUIT_TYPES.filter(s => tris.some(g => g.tiles[0].type === s && g.tiles[0].num === n)).length;
@@ -312,7 +355,7 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   if (doukouColorCounts.length >= 2) doukouKeys.push('souNidoukou');
   if (doukouColorCounts.includes(3)) doukouKeys.push('sanshokuDoukou');
   addBest(doukouKeys);
-  // 二連刻・双二連刻・三連刻（四連刻を非採用にしたときも、このうちの高い方）
+  // 二連刻・ダブル二連刻・三連刻（四連刻を非採用にしたときも、このうちの高い方）
   const renkouKeys = [];
   if (maxKouRun >= 2) renkouKeys.push('renkou');
   if (kouRuns.reduce((s, len) => s + Math.floor(len / 2), 0) >= 2) renkouKeys.push('sourenkou');

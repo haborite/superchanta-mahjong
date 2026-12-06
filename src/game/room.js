@@ -2,7 +2,7 @@
 // スーパーチャンタ麻雀の部屋（4人）。各クライアントには、その人から見える情報だけを送る。
 
 const { v4: uuidv4 } = require('uuid');
-const { SuperChantaEngine, ABORTIVE_DRAW_KEYS } = require('./engine');
+const { sanitizeDora, SuperChantaEngine, ABORTIVE_DRAW_KEYS } = require('./engine');
 const { decide } = require('./npc');
 const { SCORING_MODES } = require('./evaluator');
 const { sanitizeYakuTable, YAKU_DEFS, defaultYakuTable } = require('./yaku-table');
@@ -16,7 +16,7 @@ const RESERVE_SEC_OPTIONS = [0, 5, 10, 20, 30, 60, 120];
 const DEFAULT_TIME = { unlimited: false, standardSec: 5, reserveSec: 10 };
 const SHIELD_SLOT_OPTIONS = [0, 1, 2, 3, 4];
 const DEFAULT_SHIELD_SLOTS = 1;
-const DEFAULT_RED_DORA = { three: false, five: false, seven: false };
+const DEFAULT_RED_DORA = { three: false, five: false, seven: false, redBack: true };
 const RED_DORA_NUMBERS = { three: 3, five: 5, seven: 7 };
 // 和了者の合計取得点がこれに満たなければ局を続ける（0 = 続けない）／一局で和了できる最大人数
 const MIN_WIN_TOTAL_OPTIONS = [0, 1000, 2000, 3900, 5200, 8000, 12000, 16000, 24000, 32000];
@@ -72,6 +72,7 @@ function sanitizeSuperChantaSettings(settings = {}) {
     shieldSlots: SHIELD_SLOT_OPTIONS.includes(slots) ? slots : DEFAULT_SHIELD_SLOTS,
     yakuTable: sanitizeYakuTable(settings.yakuTable),
     redDora: sanitizeRedDora(settings.redDora),
+    dora: sanitizeDora(settings.dora),
     time: {
       unlimited: time.unlimited === true,
       standardSec: STANDARD_SEC_OPTIONS.includes(standardSec) ? standardSec : DEFAULT_TIME.standardSec,
@@ -86,6 +87,8 @@ function engineSettings(settings) {
     shieldSlots: settings.shieldSlots,
     yakuTable: settings.yakuTable,
     redDoraNumbers: Object.keys(RED_DORA_NUMBERS).filter(k => settings.redDora[k]).map(k => RED_DORA_NUMBERS[k]),
+    redBack: settings.redDora.redBack,
+    dora: settings.dora,
     minWinTotal: settings.continuation.minWinTotal,
     maxWinners: settings.continuation.maxWinners,
     doubleRon: settings.ron.double,

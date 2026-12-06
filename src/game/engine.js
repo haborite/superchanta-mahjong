@@ -36,6 +36,12 @@ const CONFIG = {
   scoring: 'simple', // 点数計算: simple = 簡素化方式（符計算なし）、standard = 慣用方式
 };
 
+const DORA_KEYS = ['omote', 'ura', 'kan', 'kanUra'];
+
+function sanitizeDora(raw) {
+  return Object.fromEntries(DORA_KEYS.map(key => [key, raw?.[key] !== false]));
+}
+
 // 設定で採用を選べる途中流局
 const ABORTIVE_DRAW_KEYS = ['kyuushu', 'suufon', 'suucha', 'suukaikan'];
 
@@ -46,7 +52,7 @@ function roundLabel(roundIdx) {
   return `${WIND_LABEL[Math.floor(roundIdx / 4) % 4]}${(roundIdx % 4) + 1}局`;
 }
 
-// 赤ドラ: 指定した数（初期値は 3 と 7）を各色1枚ずつ
+// 赤ドラ: 指定した数（初期値は赤なし）を各色1枚ずつ
 function createSuperChantaTiles(redDoraNumbers = CONFIG.redDoraNumbers) {
   const tiles = createTileSet({ redDoraNumber: 5 });
   const seen = new Set();
@@ -80,6 +86,8 @@ class SuperChantaEngine {
     this.yakuTable = sanitizeYakuTable(settings.yakuTable || defaultYakuTable());
     this.redDoraNumbers = Array.isArray(settings.redDoraNumbers)
       ? [3, 5, 7].filter(n => settings.redDoraNumbers.includes(n)) : [...CONFIG.redDoraNumbers];
+    this.redBack = settings.redBack !== false;
+    this.dora = sanitizeDora(settings.dora);
     this.minWinTotal = Number.isInteger(settings.minWinTotal) && settings.minWinTotal >= 0
       ? settings.minWinTotal : CONFIG.minWinTotal;
     this.maxWinners = [1, 2, 3].includes(settings.maxWinners) ? settings.maxWinners : CONFIG.maxWinners;
@@ -122,7 +130,7 @@ class SuperChantaEngine {
       names: [...this.names],
       firstDealer: this.firstDealer,
       settings: {
-        shieldSlots: this.shieldSlots, redDoraNumbers: this.redDoraNumbers,
+        shieldSlots: this.shieldSlots, redDoraNumbers: this.redDoraNumbers, dora: { ...this.dora },
         minWinTotal: this.minWinTotal, maxWinners: this.maxWinners,
         doubleRon: this.doubleRon, tripleRon: this.tripleRon, abortiveDraws: { ...this.abortiveDraws }, scoring: this.scoring,
       },
@@ -774,10 +782,18 @@ class SuperChantaEngine {
       isChankan: !!opts.isChankan,
       isTenhou: isTsumo && firstTurn && p === this.dealer && !rinshan,
       isChiihou: isTsumo && firstTurn && p !== this.dealer && !rinshan,
-      doraIndicators: this.wall.dora.slice(0, this.wall.doraRevealed),
-      uraIndicators: this.wall.ura.slice(0, this.wall.doraRevealed),
+      doraIndicators: this._doraIndicators(),
+      uraIndicators: this._doraIndicators(true),
     };
     return evaluateWin({ hand13, winTile, melds: pl.melds, ctx, table: this.yakuTable, scoring: this.scoring });
+  }
+
+  _doraIndicators(ura = false) {
+    const indicators = ura ? this.wall.ura : this.wall.dora;
+    const baseEnabled = ura ? this.dora.ura : this.dora.omote;
+    const kanEnabled = ura ? this.dora.kanUra : this.dora.kan;
+    return indicators.slice(0, this.wall.doraRevealed)
+      .filter((_, i) => i === 0 ? baseEnabled : kanEnabled);
   }
 
   _winRecord(p, winTile, isTsumo, res) {
@@ -796,7 +812,7 @@ class SuperChantaEngine {
       basePoints: res.basePoints,
       riichi: pl.riichi,
       openRiichi: pl.riichi && pl.openRiichi,
-      uraIndicators: pl.riichi ? this.wall.ura.slice(0, this.wall.doraRevealed) : [],
+      uraIndicators: pl.riichi ? this._doraIndicators(true) : [],
     };
   }
 
@@ -895,7 +911,7 @@ class SuperChantaEngine {
       honba: this.honba,
       honbaPoints: this._honbaPoints, // 本場1本あたりの加算（簡素化方式は0）
       deltas, scoresBefore, scoresAfter: [...this.scores],
-      doraIndicators: this.wall.dora.slice(0, this.wall.doraRevealed),
+      doraIndicators: this._doraIndicators(),
       roundWinners: this.roundWins.map(x => x.winner),
       roundGain: this.roundWins.reduce((s, x) => s + x.gain, 0),
       minWinTotal: this.minWinTotal,
@@ -1232,6 +1248,7 @@ class SuperChantaEngine {
       score: this.scores[i],
       handCount: pl.hand.length,
       hand: visible ? rest : null,
+      redBackCount: !visible && this.redBack ? pl.hand.filter(t => t.isRedDora).length : 0,
       drawnTile: visible ? drawn : null,
       hasDrawn: !!drawn,
       handOpen: this.isHandOpen(i),
@@ -1280,7 +1297,7 @@ class SuperChantaEngine {
       players: this.players.map((pl, i) => this._playerView(pl, i, viewer)),
       wall: w ? {
         remaining: w.live.length,
-        dora: w.dora.slice(0, w.doraRevealed),
+        dora: this._doraIndicators(),
         kanCount: this.kanOwners.length,
         rinshanLeft: 4 - w.rinshanUsed,
       } : null,
@@ -1303,4 +1320,4 @@ class SuperChantaEngine {
   }
 }
 
-module.exports = { SuperChantaEngine, STATE, CONFIG, roundLabel, createSuperChantaTiles, SHANTEN_OPTS, ABORTIVE_DRAW_KEYS };
+module.exports = { sanitizeDora, SuperChantaEngine, STATE, CONFIG, roundLabel, createSuperChantaTiles, SHANTEN_OPTS, ABORTIVE_DRAW_KEYS };
