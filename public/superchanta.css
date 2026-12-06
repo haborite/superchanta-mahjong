@@ -107,7 +107,6 @@ input[type=text] {
 .tile.sideways img { width: var(--tw, var(--tile-hand)); height: var(--th, calc(var(--tw, var(--tile-hand)) * 4 / 3));
   transform-origin: top left; transform: translateY(var(--tw, var(--tile-hand))) rotate(-90deg); }
 .tile.back { background: #315f86; border-color: #244d70; }
-.tile.back.red-back { background: #c82b38; border-color: #8d1722; }
 .tile.back img { display: none; }
 .tile.back::after {
   content: ""; position: absolute; inset: 14%; border: 1px solid #5689b1; border-radius: 1px;

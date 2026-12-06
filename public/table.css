@@ -31,6 +31,7 @@
 }
 #table-wrap .tile { border-radius: 2px; border-color: #888; background: #f5f0e0; }
 #table-wrap .tile.back { background: #315f86; border-color: #244d70; }
+#table-wrap .tile.back.red-back { background: #c82b38; border-color: #8d1722; }
 
 .player-area { position: absolute; z-index: 3; pointer-events: none; }
 .player-area .tile.clickable { pointer-events: auto; }
