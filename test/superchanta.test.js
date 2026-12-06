@@ -337,8 +337,8 @@ function setTurn(e, p, hand, drawn) {
   e._enterTurn(p);
 }
 
-test('engine: a discard to the shield space is not claimable and counts for furiten', () => {
-  const e = newEngine();
+test('engine: a face-up shield is not claimable and counts for furiten', () => {
+  const e = newEngine({ shieldOrientation: 'front' });
   e.players[1].hand = P('19m19p19s1234566z'); // 国士 7z 待ち
   e.players[2].hand = P('77z123m456m789m45p');
   setTurn(e, 0, '123m456m789m1p2p3p', '7z');
@@ -355,6 +355,40 @@ test('engine: a discard to the shield space is not claimable and counts for furi
   setTurn(e, 0, '123m456m789m1p2p3p', '6z');
   assert.equal(e.turnOptions.shield, false);
   assert.ok(!e.handleAction(0, { type: 'discard', tileId: e.players[0].drawnTileId, shield: true }).ok);
+});
+
+test('engine: face-down shields hide the tile and only become furiten after disclosure', () => {
+  const e = newEngine({ shieldSlots: 2, minWinTotal: 100000, redBack: true });
+  setTurn(e, 0, NOTEN13, '9s');
+  const red = createSuperChantaTiles([5]).find(t => t.isRedDora && t.type === 'p');
+  e.players[0].hand[e.players[0].hand.length - 1] = red;
+  e.players[0].drawnTileId = red.id;
+  e._enterTurn(0);
+  assert.ok(e.handleAction(0, { type: 'discard', tileId: red.id, shield: true }).ok);
+  assert.equal(e.getView(0).players[0].shields[0].tile, red);
+  const other = e.getView(1);
+  assert.deepEqual(other.players[0].shields[0], {
+    tile: null, riichi: false, faceDown: true, riverIndex: 0, redBack: true,
+  });
+  const event = other.events.find(ev => ev.kind === 'shield');
+  assert.equal(event.tile, null);
+  assert.equal(event.redBack, true);
+  assert.equal(e._isFuriten(0, [red]), false);
+
+  setTurn(e, 0, NOTEN13, '9s');
+  assert.ok(e.handleAction(0, { type: 'discard', tileId: e.players[0].drawnTileId, shield: true }).ok);
+  setTurn(e, 1, '123m456m789m34p99s', '2p');
+  assert.ok(e.handleAction(1, { type: 'tsumo' }).ok);
+  assert.equal(e.result.deltas[0], 0);
+  assert.equal(e.result.continues, true);
+  assert.equal(e.getView(2).players[0].shields[0].tile, red);
+  assert.equal(e.getView(2).players[0].shields[1].tile, null);
+  assert.equal(e._isFuriten(0, [red]), true);
+  e._resumeRound();
+  assert.equal(e.getView(2).players[0].shields[0].tile, red);
+  assert.equal(e.getView(2).players[0].shields[1].tile, null);
+  e._exhaustiveDraw();
+  assert.equal(e.getView(2).players[0].shields[1].faceDown, false);
 });
 
 test('engine: shield blocks the tsumo payment unless the winner is in open riichi', () => {
@@ -380,6 +414,20 @@ test('engine: shield blocks the tsumo payment unless the winner is in open riich
   }
 });
 
+test('engine: open riichi leaves blocked shield effects concealed until the round ends', () => {
+  for (const maxWinners of [1, 2]) {
+    const e = newEngine({ minWinTotal: 100000, maxWinners });
+    const shield = { tile: P('5p')[0], faceDown: true };
+    e.players[2].shields = [shield];
+    e.players[1].riichi = e.players[1].openRiichi = true;
+    setTurn(e, 1, '123m456m789m34p99s', '2p');
+    assert.ok(e.handleAction(1, { type: 'tsumo' }).ok);
+    assert.ok(e.result.deltas[2] < 0);
+    assert.deepEqual(e.result.wins[0].shield.matches, []);
+    assert.equal(e.getView(3).players[2].shields[0].tile, maxWinners === 1 ? shield.tile : null);
+  }
+});
+
 test('engine: shield blocks the noten payment to each tenpai player whose waits include it', () => {
   // 各テンパイ者の手と待ち: T1 = 2-5p, T2 = 3-6s, T3 = 1-4m
   const TENPAI = { A: '123m456m789m34p99s', B: '123m456m789p45s99p', C: '23m567p789p111s99s' };
@@ -391,11 +439,12 @@ test('engine: shield blocks the noten payment to each tenpai player whose waits 
     for (let i = 0; i < 4; i++) {
       const k = tenpaiSeats.indexOf(i);
       e.players[i].hand = P(k >= 0 ? TENPAI[names[k]] : NOTEN);
-      e.players[i].shields = (shields[i] || []).map(n => ({ tile: P(SHIELD[n])[0] }));
+      e.players[i].shields = (shields[i] || []).map(n => ({ tile: P(SHIELD[n])[0], faceDown: true }));
       e.players[i].nagashiValid = false;
     }
     for (const i of openRiichi) { e.players[i].riichi = true; e.players[i].openRiichi = true; }
     e._exhaustiveDraw();
+    assert.ok(e.players.every(pl => pl.shields.every(s => !s.faceDown)));
     assert.equal(e.result.deltas.reduce((a, b) => a + b, 0), 0);
     return e.result;
   };
@@ -615,7 +664,7 @@ test('engine: without 二家和, a double ron goes to the player nearest the dis
   assert.equal(e.result.deltas[3], 0);
 });
 
-test('engine: 四開槓 is an abortive draw only when enabled, and a fifth kan is never allowed', () => {
+test('engine: 四開槓 is an abortive draw only when enabled, and normal dora rules cap kans at four', () => {
   for (const suukaikan of [false, true]) {
     const e = newEngine(suukaikan ? { abortiveDraws: { suukaikan } } : {});
     e.kanOwners = [0, 1, 1, 2];
@@ -781,6 +830,8 @@ test('engine: NPC self-play finishes games and conserves points', () => {
 test('room: settings are sanitized', () => {
   const s = sanitizeSuperChantaSettings({ shieldSlots: 9, time: { standardSec: 7 }, yakuTable: { chiitoitsu: { closed: 4 } } });
   assert.equal(s.shieldSlots, 1);
+  assert.equal(s.shieldOrientation, 'back');
+  assert.equal(sanitizeSuperChantaSettings({ shieldOrientation: 'front' }).shieldOrientation, 'front');
   assert.equal(s.time.standardSec, 5);
   assert.equal(s.yakuTable.chiitoitsu.closed, 4);
   assert.equal(sanitizeSuperChantaSettings({ shieldSlots: 0 }).shieldSlots, 0);
@@ -923,28 +974,54 @@ test('engine: 表・裏・カン・カン裏ドラを独立に切り替えられ
     player.riichi = true;
     const win = P('1z')[0];
     const result = e._evaluate(0, win, false);
-    assert.equal(hanOf(result, 'ドラ'), dora.omote || dora.kan ? 1 : undefined);
-    assert.equal(hanOf(result, '裏ドラ'), dora.ura || dora.kanUra ? 1 : undefined);
-    assert.deepEqual(e.getView(0).wall.dora, dora.omote ? [e.wall.dora[0]] : dora.kan ? [e.wall.dora[1]] : []);
+    assert.equal(hanOf(result, 'ドラ'), dora.omote ? 1 : dora.kan ? 2 : undefined);
+    assert.equal(hanOf(result, '裏ドラ'), dora.ura ? 1 : dora.kanUra ? 2 : undefined);
+    assert.deepEqual(e.getView(0).wall.dora, dora.omote ? [e.wall.dora[0]] : dora.kan ? e.wall.dora : []);
     assert.deepEqual(e._winRecord(0, win, false, result).uraIndicators,
-      dora.ura ? [e.wall.ura[0]] : dora.kanUra ? [e.wall.ura[1]] : []);
+      dora.ura ? [e.wall.ura[0]] : dora.kanUra ? e.wall.ura : []);
     player.riichi = false;
     assert.equal(hanOf(e._evaluate(0, win, false), '裏ドラ'), undefined);
   }
 });
 
-test('engine: 赤背は伏せた手牌の赤牌枚数だけ公開する', () => {
+test('engine: five kans each reveal a pair when both normal dora options are off', () => {
+  const e = newEngine({ dora: { omote: false, ura: false, kan: true, kanUra: true } });
+  const tileIds = [...e.wall.live, ...e.wall.rinshan, ...e.wall.dora, ...e.wall.ura,
+    ...e.players.flatMap(pl => pl.hand)].map(t => t.id);
+  assert.equal(tileIds.length, 136);
+  assert.equal(new Set(tileIds).size, 136);
+  assert.equal(e.getView(0).wall.rinshanLeft, 5);
+  assert.deepEqual(e.getView(0).wall.dora, []);
+  assert.deepEqual(e._doraIndicators(true), []);
+  for (let k = 0; k < 5; k++) {
+    const p = k % 4;
+    e.players[p].melds = [];
+    setTurn(e, p, '1111m3579p2468s1z', '1z');
+    assert.ok(e.handleAction(p, { type: 'ankan', kind: '1m' }).ok);
+    assert.equal(e.players[p].drawnTileId, e.wall.rinshan[k].id);
+    assert.deepEqual(e.getView(p).wall.dora, e.wall.dora.slice(0, k + 1));
+    assert.deepEqual(e._doraIndicators(true), e.wall.ura.slice(0, k + 1));
+  }
+  setTurn(e, 0, '1111m3579p2468s1z', '1z');
+  assert.equal(e.getActions(0).ankan.length, 0);
+  assert.equal(e.getView(0).wall.rinshanLeft, 0);
+});
+
+test('engine: 赤背は伏せた手牌とツモ牌で別々に公開する', () => {
   for (const redBack of [true, false]) {
     const e = new SuperChantaEngine(['a', 'b', 'c', 'd'], { timeControl: false, redBack });
     e.start();
     const player = e.players[e.dealer];
     const red = createSuperChantaTiles([5]).filter(t => t.isRedDora);
     player.hand = [...P('123456789m123p'), ...red.slice(0, 2)];
-    player.drawnTileId = red[1].id;
-    const other = e.getView((e.dealer + 1) % 4).players[e.dealer];
-    assert.equal(other.redBackCount, redBack ? 2 : 0);
-    assert.equal(other.hand, null);
-    assert.equal(other.drawnTile, null);
-    assert.equal(e.getView(e.dealer).players[e.dealer].drawnTile, red[1]);
+    for (const drawn of [red[1], player.hand[0], null]) {
+      player.drawnTileId = drawn?.id ?? null;
+      const other = e.getView((e.dealer + 1) % 4).players[e.dealer];
+      assert.equal(other.redBackCount, redBack ? (drawn === red[1] ? 1 : 2) : 0);
+      assert.equal(other.drawnRedBack, redBack && drawn === red[1]);
+      assert.equal(other.hand, null);
+      assert.equal(other.drawnTile, null);
+      assert.equal(e.getView(e.dealer).players[e.dealer].drawnTile, drawn);
+    }
   }
 });

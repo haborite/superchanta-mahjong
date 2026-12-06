@@ -93,7 +93,7 @@
     prefs: {
       name: '',
       time: { unlimited: false, standardSec: 5, reserveSec: 10 },
-      shieldSlots: 1, yakuTable: null, redDora: null, dora: null, continuation: null, ron: null, abortiveDraws: null, scoring: null,
+      shieldSlots: 1, shieldOrientation: 'back', yakuTable: null, redDora: null, dora: null, continuation: null, ron: null, abortiveDraws: null, scoring: null,
       riverGaps: true, // 鳴かれた牌・盾牌に置いた牌の跡を河に空白として残す
       ...loadJSON(PREF_KEY, {}),
     },
@@ -227,6 +227,8 @@
     $('setReserve').disabled = !host || t.unlimited;
     $('setShieldSlots').value = String(settings.shieldSlots);
     $('setShieldSlots').disabled = !host;
+    $('setShieldOrientation').value = settings.shieldOrientation === 'front' ? 'front' : 'back';
+    $('setShieldOrientation').disabled = !host;
     for (const [id, k] of RED_DORA_INPUTS) {
       $(id).checked = settings.redDora?.[k] ?? (k === 'redBack');
       $(id).disabled = !host;
@@ -327,6 +329,7 @@
         reserveSec: Number($('setReserve').value),
       },
       shieldSlots: Number($('setShieldSlots').value),
+      shieldOrientation: $('setShieldOrientation').value,
       redDora: Object.fromEntries(RED_DORA_INPUTS.map(([id, k]) => [k, $(id).checked])),
       dora: Object.fromEntries(DORA_INPUTS.map(([id, k]) => [k, $(id).checked])),
       continuation: { minWinTotal: Number($('setMinWinTotal').value), maxWinners: Number($('setMaxWinners').value) },
@@ -366,7 +369,7 @@
       if (typeof imported.suukaikan === 'boolean') {
         picked.abortiveDraws = { ...cur.abortiveDraws, suukaikan: imported.suukaikan };
       }
-      for (const k of ['time', 'shieldSlots', 'redDora', 'dora', 'continuation', 'ron', 'abortiveDraws', 'scoring', 'yakuTable']) {
+      for (const k of ['time', 'shieldSlots', 'shieldOrientation', 'redDora', 'dora', 'continuation', 'ron', 'abortiveDraws', 'scoring', 'yakuTable']) {
         if (!(k in imported)) continue;
         const v = imported[k];
         // 一部の項目だけ書かれていれば、残りは現在の値
@@ -388,6 +391,7 @@
     const settings = { ...currentSettings(), ...(overrides && !(overrides instanceof Event) ? overrides : {}) };
     app.prefs.time = settings.time;
     app.prefs.shieldSlots = settings.shieldSlots;
+    app.prefs.shieldOrientation = settings.shieldOrientation;
     app.prefs.yakuTable = settings.yakuTable;
     app.prefs.yakuTableVersion = YAKU_TABLE_VERSION;
     app.prefs.redDora = settings.redDora;
@@ -591,11 +595,14 @@
       if (p.drawnTile) box.appendChild(tileEl(p.drawnTile, { cls: 'drawn' }));
       if (p.won) box.appendChild(tileEl(p.won.winTile, { cls: 'drawn win-highlight', tag: p.won.isTsumo ? 'ツモ' : 'ロン' }));
     } else {
+      const handCount = p.handCount - Number(!!p.hasDrawn);
+      // 旧サーバーはツモ牌を含めた赤背枚数だけを送る。
+      const legacyRedBack = p.drawnRedBack === undefined;
       const firstRed = p.handCount - (p.redBackCount || 0);
-      for (let k = 0; k < p.handCount; k++) {
-        const drawn = p.hasDrawn && k === p.handCount - 1;
-        box.appendChild(tileEl(null, { cls: drawn ? 'drawn' : '', redBack: k >= firstRed }));
+      for (let k = 0; k < handCount; k++) {
+        box.appendChild(tileEl(null, { redBack: legacyRedBack ? k >= firstRed : k < p.redBackCount }));
       }
+      if (p.hasDrawn) box.appendChild(tileEl(null, { cls: 'drawn', redBack: p.drawnRedBack ?? handCount >= firstRed }));
     }
   }
 
@@ -649,7 +656,15 @@
     for (let k = 0; k < p.shieldSlots; k++) {
       const s = p.shields[k];
       // 立直宣言牌を盾牌に置いたときは、河と同じく横向きにする
-      if (s) box.appendChild(tileEl(s.tile, { cls: 'shield-tile', sideways: !!s.riichi }));
+      if (s) {
+        const tile = tileEl(s.tile, {
+          cls: s.faceDown && s.tile ? 'shield-tile shield-face-down' : 'shield-tile',
+          sideways: !!s.riichi,
+          redBack: s.redBack,
+        });
+        tile.dataset.shieldSlot = k;
+        box.appendChild(tile);
+      }
       else box.appendChild(el('div', 'tile shield-empty'));
     }
     box.title = p.shieldSlots ? `${p.name}の盾牌スペース` : '';
@@ -727,13 +742,13 @@
     if (app.prefs.riverGaps !== false) {
       // 鳴かれた牌・盾牌に置いた牌は、その位置を点線の空白として残す（立直宣言牌なら空白を横向きに）
       const shieldsAt = new Map();
-      for (const sh of p.shields) {
+      for (const [slot, sh] of p.shields.entries()) {
         if (sh.riverIndex == null) continue;
         if (!shieldsAt.has(sh.riverIndex)) shieldsAt.set(sh.riverIndex, []);
-        shieldsAt.get(sh.riverIndex).push(sh);
+        shieldsAt.get(sh.riverIndex).push({ ...sh, slot });
       }
       for (let k = 0; k <= p.discards.length; k++) {
-        for (const sh of shieldsAt.get(k) || []) shown.push({ gap: { tile: sh.tile, to: 'shield', owner: i }, sideways: !!sh.riichi });
+        for (const sh of shieldsAt.get(k) || []) shown.push({ gap: { tile: sh.tile, slot: sh.slot, redBack: sh.redBack, to: 'shield', owner: i }, sideways: !!sh.riichi });
         const d = p.discards[k];
         if (!d) continue;
         const winners = ronWinners(d);
@@ -777,7 +792,8 @@
       const m = v.players[gap.owner].melds.find(x => x.calledTileId === gap.tile.id);
       dest = `${nameOf(gap.owner)}の${MELD_LABEL[m.type]}`;
     }
-    g.title = `${tileLabel(gap.tile)}${dest ? `（${dest}）` : ''}${sideways ? '・立直宣言牌' : ''}`;
+    const label = gap.tile ? tileLabel(gap.tile) : gap.redBack ? '赤背牌' : '裏向きの牌';
+    g.title = `${label}${dest ? `（${dest}）` : ''}${sideways ? '・立直宣言牌' : ''}`;
     const targets = () => {
       if (gap.to === 'win') {
         return gap.owners.flatMap(q => {
@@ -788,7 +804,9 @@
       }
       const pos = gap.owner == null ? null : POS[rel(gap.owner)];
       const area = pos && $(gap.to === 'shield' ? `shields-${pos}` : `melds-${pos}`);
-      return area ? [...area.querySelectorAll(`[data-tid="${gap.tile.id}"]`)] : [];
+      if (!area) return [];
+      const selector = gap.to === 'shield' ? `[data-shield-slot="${gap.slot}"]` : `[data-tid="${gap.tile.id}"]`;
+      return [...area.querySelectorAll(selector)];
     };
     g.addEventListener('mouseenter', () => {
       g.classList.add('hover');
@@ -1153,10 +1171,14 @@
           const [id, fl] = Array.isArray(x) ? x : [x, ''];
           return { tile: T(id), tsumogiri: fl.includes('g'), riichi: fl.includes('r'), called: fl.includes('c'), ronTile: fl.includes('x') };
         }),
-        // 盾牌は [id, 立直宣言牌なら1, 河での位置]（古い牌譜は id または [id, 1]）
-        shields: f.s[i].map(x => (Array.isArray(x)
-          ? { tile: T(x[0]), riichi: !!x[1], riverIndex: x[2] ?? null }
-          : { tile: T(x), riichi: false, riverIndex: null })),
+        // 古い牌譜の盾牌は id または裏向きフラグを持たない配列
+        shields: f.s[i].map(x => {
+          const [id, riichi, riverIndex = null, faceDown] = Array.isArray(x) ? x : [x];
+          const tile = T(id);
+          const hidden = faceDown && i !== rp.you;
+          return { tile: hidden ? null : tile, riichi: !!riichi, riverIndex, faceDown: !!faceDown,
+            redBack: hidden && pf.settings?.redBack !== false && !!tile.isRedDora };
+        }),
         shieldSlots: pf.settings ? pf.settings.shieldSlots : 1,
         riichi: f.f[i].includes('R'),
         openRiichi: f.f[i].includes('O'),
@@ -1190,7 +1212,7 @@
       promptSeq: 0,
       players,
       wall: { remaining: f.n, dora: round.dora.slice(0, f.dc)
-        .filter((_, i) => pf.settings?.dora?.[i === 0 ? 'omote' : 'kan'] !== false).map(T) },
+        .filter((_, i) => pf.settings?.dora?.[i === 0 && !round.kanOnlyDora ? 'omote' : 'kan'] !== false).map(T) },
       claim: isDiscard ? { from: e.p, tile: T(e.t), kind: 'discard' } : null,
       actions: null,
       clocks: {},
@@ -1410,7 +1432,7 @@
       const sel = $(id);
       for (const v of opts) sel.appendChild(Object.assign(document.createElement('option'), { value: String(v), textContent: v >= 1000 ? fmt(v) : String(v) }));
     }
-    for (const id of ['setUnlimited', 'setStandard', 'setReserve', 'setShieldSlots',
+    for (const id of ['setUnlimited', 'setStandard', 'setReserve', 'setShieldSlots', 'setShieldOrientation',
       ...RED_DORA_INPUTS.map(([id]) => id), ...DORA_INPUTS.map(([id]) => id),
       'setMinWinTotal', 'setMaxWinners', 'setDoubleRon', 'setTripleRon', 'setKyuushu', 'setSuufon', 'setSuucha', 'setSuukaikan', 'setScoring']) $(id).addEventListener('change', sendSettings);
     $('btnSettingsExport').addEventListener('click', exportSettings);
@@ -1457,7 +1479,7 @@
       send({
         type: 'create_room', gameType: 'superchanta', playerName: name(),
         settings: {
-          time: app.prefs.time, shieldSlots: app.prefs.shieldSlots,
+          time: app.prefs.time, shieldSlots: app.prefs.shieldSlots, shieldOrientation: app.prefs.shieldOrientation,
           yakuTable: app.prefs.yakuTableVersion === YAKU_TABLE_VERSION ? app.prefs.yakuTable : null,
           redDora: app.prefs.redDora, dora: app.prefs.dora, continuation: app.prefs.continuation,
           ron: app.prefs.ron, abortiveDraws: app.prefs.abortiveDraws, suukaikan: app.prefs.suukaikan,

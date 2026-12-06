@@ -70,6 +70,7 @@ function sanitizeSuperChantaSettings(settings = {}) {
     abortiveDraws: sanitizeAbortiveDraws(settings),
     scoring: SCORING_MODES.includes(settings.scoring) ? settings.scoring : DEFAULT_SCORING,
     shieldSlots: SHIELD_SLOT_OPTIONS.includes(slots) ? slots : DEFAULT_SHIELD_SLOTS,
+    shieldOrientation: settings.shieldOrientation === 'front' ? 'front' : 'back',
     yakuTable: sanitizeYakuTable(settings.yakuTable),
     redDora: sanitizeRedDora(settings.redDora),
     dora: sanitizeDora(settings.dora),
@@ -85,6 +86,7 @@ function engineSettings(settings) {
   const t = settings.time;
   const base = {
     shieldSlots: settings.shieldSlots,
+    shieldOrientation: settings.shieldOrientation,
     yakuTable: settings.yakuTable,
     redDoraNumbers: Object.keys(RED_DORA_NUMBERS).filter(k => settings.redDora[k]).map(k => RED_DORA_NUMBERS[k]),
     redBack: settings.redDora.redBack,

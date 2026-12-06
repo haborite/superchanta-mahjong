@@ -20,12 +20,12 @@ function visibleCounts(engine, p) {
   engine.players.forEach((pl, q) => {
     if (q === p || engine.isHandOpen(q)) pl.hand.forEach(add);
     pl.discards.forEach(d => add(d.tile));
-    pl.shields.forEach(s => add(s.tile));
+    pl.shields.forEach(s => { if (q === p || !s.faceDown) add(s.tile); });
     if (pl.won && pl.won.isTsumo) add(pl.won.winTile); // 和了済みの人の手牌は公開（ツモ牌は手牌の外）
     // 鳴いた牌は河にも（鳴かれた印付きで）残っているので二重に数えない
     pl.melds.forEach(m => m.tiles.forEach(t => { if (t.id !== m.calledTileId) add(t); }));
   });
-  engine.wall.dora.slice(0, engine.wall.doraRevealed).forEach(add);
+  engine._doraIndicators().forEach(add);
   return c;
 }
 
@@ -76,7 +76,7 @@ function evaluateDiscard(engine, p, tile, visible) {
     c[i]--;
   }
   let score = -sh * 100 + ukeire * 2;
-  const dora = engine.wall.dora.slice(0, engine.wall.doraRevealed).map(doraFromIndicator);
+  const dora = engine._doraIndicators().map(doraFromIndicator);
   if (dora.some(d => tilesMatch(d, tile))) score -= 6;
   if (tile.isRedDora) score -= 6;
   if (isHonor(tile) && !isValue(engine, p, tile)) score += 1;
@@ -120,7 +120,7 @@ function chooseTurnAction(engine, p, actions) {
       const waits = waitKinds(rest, pl.melds.length, SHANTEN_OPTS);
       // 他家の盾牌に自分の待ち牌があれば、オープン立直で盾牌防御を無効にする
       const shielded = engine.players.some((q, i) => i !== p && !q.won &&
-        q.shields.some(s => waits.some(w => tilesMatch(w, s.tile))));
+        q.shields.some(s => !s.faceDown && waits.some(w => tilesMatch(w, s.tile))));
       return {
         type: 'discard', tileId: r.tile.id, riichi: true, open: shielded,
         shield: actions.shield && r.danger > 0.25,

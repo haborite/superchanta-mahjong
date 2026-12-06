@@ -69,7 +69,7 @@ class SuperChantaEngine {
   /**
    * @param {string[]} playerNames four names
    * @param {object} settings { random, timeControl (default true), standardMs, reserveMs,
-   *   autoDiscardDelayMs, firstDealer, shieldSlots (default 1), yakuTable,
+   *   autoDiscardDelayMs, firstDealer, shieldSlots (default 1), shieldOrientation, yakuTable,
    *   redDoraNumbers (default [] = 赤なし), minWinTotal (default 8000), maxWinners (default 2),
    *   doubleRon (default true), tripleRon (default true),
    *   abortiveDraws: { kyuushu, suufon, suucha, suukaikan } (default all false),
@@ -83,11 +83,14 @@ class SuperChantaEngine {
     this.autoDiscardDelayMs = Number.isFinite(settings.autoDiscardDelayMs)
       ? settings.autoDiscardDelayMs : CONFIG.autoDiscardDelayMs;
     this.shieldSlots = Number.isInteger(settings.shieldSlots) && settings.shieldSlots >= 0 ? settings.shieldSlots : 1;
+    this.shieldOrientation = settings.shieldOrientation === 'front' ? 'front' : 'back';
     this.yakuTable = sanitizeYakuTable(settings.yakuTable || defaultYakuTable());
     this.redDoraNumbers = Array.isArray(settings.redDoraNumbers)
       ? [3, 5, 7].filter(n => settings.redDoraNumbers.includes(n)) : [...CONFIG.redDoraNumbers];
     this.redBack = settings.redBack !== false;
     this.dora = sanitizeDora(settings.dora);
+    this.kanOnlyDora = !this.dora.omote && !this.dora.ura;
+    this.maxKans = this.kanOnlyDora ? 5 : 4;
     this.minWinTotal = Number.isInteger(settings.minWinTotal) && settings.minWinTotal >= 0
       ? settings.minWinTotal : CONFIG.minWinTotal;
     this.maxWinners = [1, 2, 3].includes(settings.maxWinners) ? settings.maxWinners : CONFIG.maxWinners;
@@ -95,7 +98,7 @@ class SuperChantaEngine {
     this.doubleRon = settings.doubleRon !== false;
     this.tripleRon = settings.tripleRon !== false;
     // 途中流局（九種九牌・四風連打・四家立直・四開槓）をそれぞれ採用するか（初期値はすべてなし）。
-    // 四開槓は2人以上で合計4回の槓。採用しない場合も5回目の槓はできない
+    // 四開槓は2人以上で合計4回の槓
     // 簡素化方式では符計算をせず、本場の加算（1本300点）もしない。支払いは100点単位に切り上げない
     this.scoring = SCORING_MODES.includes(settings.scoring) ? settings.scoring : CONFIG.scoring;
     const ad = settings.abortiveDraws || {};
@@ -130,7 +133,7 @@ class SuperChantaEngine {
       names: [...this.names],
       firstDealer: this.firstDealer,
       settings: {
-        shieldSlots: this.shieldSlots, redDoraNumbers: this.redDoraNumbers, dora: { ...this.dora },
+        shieldSlots: this.shieldSlots, shieldOrientation: this.shieldOrientation, redDoraNumbers: this.redDoraNumbers, redBack: this.redBack, dora: { ...this.dora },
         minWinTotal: this.minWinTotal, maxWinners: this.maxWinners,
         doubleRon: this.doubleRon, tripleRon: this.tripleRon, abortiveDraws: { ...this.abortiveDraws }, scoring: this.scoring,
       },
@@ -240,8 +243,9 @@ class SuperChantaEngine {
       const j = Math.floor(this.random() * (i + 1));
       [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
     }
-    const dead = tiles.slice(tiles.length - CONFIG.deadWallSize);
-    let live = tiles.slice(0, tiles.length - CONFIG.deadWallSize);
+    const deadWallStart = tiles.length - CONFIG.deadWallSize - (this.maxKans - 4);
+    const dead = tiles.slice(deadWallStart);
+    let live = tiles.slice(0, deadWallStart);
     for (let k = 0; k < CONFIG.seats; k++) {
       const p = (this.dealer + k) % CONFIG.seats;
       this.players[p].hand = live.slice(13 * k, 13 * (k + 1));
@@ -249,11 +253,11 @@ class SuperChantaEngine {
     live = live.slice(13 * CONFIG.seats);
     this.wall = {
       live,
-      rinshan: dead.slice(0, 4),
-      dora: dead.slice(4, 9),
-      ura: dead.slice(9, 14),
+      rinshan: dead.slice(0, this.maxKans),
+      dora: dead.slice(this.maxKans, this.maxKans + 5),
+      ura: dead.slice(this.maxKans + 5),
       rinshanUsed: 0,
-      doraRevealed: 1,
+      doraRevealed: this.kanOnlyDora ? 0 : 1,
       pendingDora: 0,
     };
     this.kanOwners = [];
@@ -339,7 +343,7 @@ class SuperChantaEngine {
     const drawn = pl.hand.find(t => t.id === pl.drawnTileId);
     if (drawn && this._evaluate(p, drawn, true)) opts.tsumo = true;
 
-    const canKan = this.kanOwners.length < 4 && this.wall.live.length > 0;
+    const canKan = this.kanOwners.length < this.maxKans && this.wall.live.length > 0;
     const counts = {};
     for (const t of pl.hand) counts[tileKind(t)] = (counts[tileKind(t)] || 0) + 1;
 
@@ -487,7 +491,8 @@ class SuperChantaEngine {
       pl.openRiichi = open;
       pl.doubleRiichi = firstDiscard;
     }
-    pl.discardKinds.add(tileKind(tile));
+    const faceDown = shield && this.shieldOrientation === 'back';
+    if (!faceDown) pl.discardKinds.add(tileKind(tile));
     if (pl.ippatsu && !riichi) pl.ippatsu = false;
     pl.discardCount++;
     pl.drawnTileId = null;
@@ -497,11 +502,11 @@ class SuperChantaEngine {
     this._revealPendingDora(); // 明槓・加槓のカンドラは打牌後にめくる
 
     if (shield) {
-      // 盾牌スペースへ表向きに置く。河には出ないので鳴き・ロンの対象にならない。
+      // 盾牌スペースへ置く。河には出ないので鳴き・ロンの対象にならない。
       // riverIndex：河のどの位置に打つ代わりだったか（河の空白表示用）
-      pl.shields.push({ tile, riichi, riverIndex: pl.discards.length });
+      pl.shields.push({ tile, riichi, faceDown, riverIndex: pl.discards.length });
       if (firstDiscard) this.firstWinds = null; // 四風連打は河の打牌だけで判定
-      this._pushEvent({ kind: riichi ? 'riichi_shield' : 'shield', player: p, tile, open });
+      this._pushEvent({ kind: riichi ? 'riichi_shield' : 'shield', player: p, tile, open, faceDown });
       this._afterDiscardResolved(p);
       return;
     }
@@ -546,7 +551,7 @@ class SuperChantaEngine {
           }
         }
       }
-      if (same.length >= 3 && this.kanOwners.length < 4) o.minkan.push(same.slice(0, 3).map(t => t.id));
+      if (same.length >= 3 && this.kanOwners.length < this.maxKans) o.minkan.push(same.slice(0, 3).map(t => t.id));
       if (isSuit(tile) && c === this._nextActive(from)) {
         const n = tile.num;
         const patterns = [[n - 2, n - 1], [n - 1, n + 1], [n + 1, n + 2]];
@@ -671,7 +676,7 @@ class SuperChantaEngine {
     this._pushEvent({ kind: type, player: p, tile: c.tile, from });
     if (type === 'minkan') {
       this.kanOwners.push(p);
-      this.wall.live.pop(); // 王牌を14枚に保つ
+      this.wall.live.pop(); // 王牌の枚数を保つ
       this.wall.pendingDora++;
       this._draw(p, true);
       return;
@@ -793,7 +798,7 @@ class SuperChantaEngine {
     const baseEnabled = ura ? this.dora.ura : this.dora.omote;
     const kanEnabled = ura ? this.dora.kanUra : this.dora.kan;
     return indicators.slice(0, this.wall.doraRevealed)
-      .filter((_, i) => i === 0 ? baseEnabled : kanEnabled);
+      .filter((_, i) => i === 0 && !this.kanOnlyDora ? baseEnabled : kanEnabled);
   }
 
   _winRecord(p, winTile, isTsumo, res) {
@@ -840,9 +845,16 @@ class SuperChantaEngine {
       const pay = base + this.honba * (this._honbaPoints / 3);
       // 和了済みの人は支払わない（4人いるものとして計算し、その人からの収入だけ0にする）
       if (!this.isActive(q)) { exitedPayers.push({ player: q, prevented: pay }); continue; }
-      const shieldTile = this.players[q].shields.map(s => s.tile).find(t => waitSet.has(tileKind(t)));
-      if (shieldTile) shieldMatches.push({ player: q, tile: shieldTile, prevented: pay });
-      const blocked = shieldTile && !win.openRiichi;
+      const payer = this.players[q];
+      const matches = payer.shields.filter(s => waitSet.has(tileKind(s.tile)) && (!win.openRiichi || !s.faceDown));
+      if (matches.length) shieldMatches.push({ player: q, tile: matches[0].tile, prevented: pay });
+      const blocked = matches.length > 0 && !win.openRiichi;
+      if (blocked) {
+        for (const shield of matches) {
+          shield.faceDown = false;
+          payer.discardKinds.add(tileKind(shield.tile));
+        }
+      }
       if (!blocked) { deltas[q] -= pay; collected += pay; }
     }
     win.basePayment = dealerWin ? this._roundPay(res.basePoints * 2) * 3
@@ -1002,6 +1014,7 @@ class SuperChantaEngine {
       shieldMatches,
       deltas, scoresBefore, scoresAfter: [...this.scores],
     };
+    this._revealAllShields();
     this._pushEvent({ kind: 'ryukyoku', reason: 'exhaustive' });
     this._enterResult();
   }
@@ -1021,11 +1034,21 @@ class SuperChantaEngine {
       scoresBefore: [...this.scores],
       scoresAfter: [...this.scores],
     };
+    this._revealAllShields();
     this._pushEvent({ kind: 'ryukyoku', reason });
     this._enterResult();
   }
 
   // ---------------------------------------------------------------- result / progression
+
+  _revealAllShields() {
+    for (const pl of this.players) {
+      for (const shield of pl.shields) {
+        shield.faceDown = false;
+        pl.discardKinds.add(tileKind(shield.tile));
+      }
+    }
+  }
 
   _enterResult() {
     this.state = STATE.RESULT;
@@ -1038,6 +1061,7 @@ class SuperChantaEngine {
     r.roundLabel = roundLabel(this.roundIdx);
     r.gameEnds = this._gameEndsAfter(r);
     r.continues = r.kind === 'win' && !r.gameEnds && this._canContinueRound();
+    if (r.kind === 'win' && !r.continues) this._revealAllShields();
     r.renchan = r.continues ? null : this._roundRenchan(r);
     this._paifuFrame({ kind: 'result' }, { res: JSON.parse(JSON.stringify(r)) });
     if (this.timeControl) this._setTimer(() => this._finishResult(), CONFIG.resultMaxMs);
@@ -1121,6 +1145,7 @@ class SuperChantaEngine {
       kyoutaku: this.kyoutaku,
       dealer: this.dealer,
       scores: [...this.scores],
+      kanOnlyDora: this.kanOnlyDora,
       dora: this.wall.dora.map(t => t.id),
       ura: this.wall.ura.map(t => t.id),
       frames: [],
@@ -1136,6 +1161,7 @@ class SuperChantaEngine {
     if (ev.tile) e.t = ev.tile.id;
     if (ev.from != null) e.f = ev.from;
     if (ev.open) e.o = 1;
+    if (ev.faceDown) e.b = 1;
     if (ev.tsumogiri) e.g = 1;
     if (ev.rinshan) e.l = 1;
     if (ev.reason) e.r = ev.reason;
@@ -1151,7 +1177,7 @@ class SuperChantaEngine {
       m: this.players.map(pl => pl.melds.map(m => [
         m.type, m.tiles.map(t => t.id), m.calledTileId ?? null, m.from ?? null, m.addedTileId ?? null,
       ])),
-      s: this.players.map(pl => pl.shields.map(x => [x.tile.id, x.riichi ? 1 : 0, x.riverIndex ?? null])),
+      s: this.players.map(pl => pl.shields.map(x => [x.tile.id, x.riichi ? 1 : 0, x.riverIndex ?? null, x.faceDown ? 1 : 0])),
       f: this.players.map(pl => `${pl.riichi || pl.riichiPending ? 'R' : ''}${pl.openRiichi && (pl.riichi || pl.riichiPending) ? 'O' : ''}`),
       w: this.players.map(pl => (pl.won ? [pl.won.winTile.id, pl.won.isTsumo ? 1 : 0, pl.won.order] : null)),
       sc: [...this.scores],
@@ -1248,13 +1274,16 @@ class SuperChantaEngine {
       score: this.scores[i],
       handCount: pl.hand.length,
       hand: visible ? rest : null,
-      redBackCount: !visible && this.redBack ? pl.hand.filter(t => t.isRedDora).length : 0,
+      redBackCount: !visible && this.redBack ? rest.filter(t => t.isRedDora).length : 0,
+      drawnRedBack: !visible && this.redBack && !!drawn?.isRedDora,
       drawnTile: visible ? drawn : null,
       hasDrawn: !!drawn,
       handOpen: this.isHandOpen(i),
       melds: pl.melds,
       discards: pl.discards,
-      shields: pl.shields,
+      shields: pl.shields.map(s => s.faceDown && !self
+        ? { ...s, tile: null, redBack: this.redBack && !!s.tile.isRedDora }
+        : { ...s }),
       shieldSlots: this.shieldSlots,
       riichi: pl.riichi || pl.riichiPending,
       openRiichi: pl.openRiichi && (pl.riichi || pl.riichiPending),
@@ -1299,7 +1328,7 @@ class SuperChantaEngine {
         remaining: w.live.length,
         dora: this._doraIndicators(),
         kanCount: this.kanOwners.length,
-        rinshanLeft: 4 - w.rinshanUsed,
+        rinshanLeft: w.rinshan.length - w.rinshanUsed,
       } : null,
       claim: this.claim && this.state === STATE.CLAIM
         ? {
@@ -1310,7 +1339,9 @@ class SuperChantaEngine {
         : null,
       actions: this.getActions(viewer),
       clocks: this._clockView(),
-      events: this.events.slice(-16),
+      events: this.events.slice(-16).map(ev => ev.faceDown && ev.player !== viewer
+        ? { ...ev, tile: null, redBack: this.redBack && !!ev.tile.isRedDora }
+        : ev),
       result: this.result,
       gameResult: this.gameResult,
       resultReady: [...this._resultReady],
