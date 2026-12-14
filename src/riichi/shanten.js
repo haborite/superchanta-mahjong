@@ -20,8 +20,9 @@ const cache = new Map();
 // Returns flat array [m0,t0,p0, m1,t1,p1, ...] of non-dominated (mentsu, taatsu, pair)
 // combinations for counts[from..from+len) (one suit or the honor group).
 function decompose(counts, from, len, honor) {
+  // 純カラの判定で仮に5枚目を加えるため、各桁の値は0〜5。
   let key = honor ? 1 : 0;
-  for (let i = 0; i < len; i++) key = key * 5 + counts[from + i];
+  for (let i = 0; i < len; i++) key = key * 6 + counts[from + i];
   key = key * 2 + (honor ? 1 : 0);
   const hit = cache.get(key);
   if (hit) return hit;
@@ -127,7 +128,7 @@ function waitKinds(tiles, nMelds = 0, opts = null) {
   const c = toCounts(tiles);
   const out = [];
   for (let i = 0; i < 34; i++) {
-    if (c[i] >= 4) continue; // 自分で4枚使っている牌は待ちにならない
+    if (c[i] >= 4 && !opts?.includeEmptyWaits) continue;
     c[i]++;
     if (shantenFromCounts(c, nMelds, opts) === -1) out.push(indexToKind(i));
     c[i]--;

@@ -36,7 +36,7 @@ const YAKU_DEFS = [
   { key: 'chanta', name: '混全帯么九', closed: 4, open: 3, group: '手役' },
   { key: 'junchan', name: '純全帯么九', closed: 6, open: 5, group: '手役' },
   { key: 'honroutou', name: '混老頭', closed: 6, open: 6, group: '手役' },
-  { key: 'chiitoitsu', name: '七対子', closed: 3, open: null, group: '手役' },
+  { key: 'chiitoitsu', name: '七対子', closed: 2, open: null, group: '手役' },
   { key: 'sanshokuDoutsui', name: '三色同対', closed: 2, open: null, group: '手役' },
   { key: 'sanshokuDoushi', name: '三色同四', closed: 2, open: 2, group: '手役' },
   { key: 'toitoi', name: '対々和', closed: 2, open: 2, group: '手役' },

@@ -71,14 +71,14 @@ test('yaku: 一盃口・二盃口 are allowed with calls', () => {
   assert.equal(hanOf(r, '二盃口'), 5);
 });
 
-test('yaku: 三色同刻 6, 混老頭 6, 七対子 3 with four of a kind', () => {
+test('yaku: 三色同刻 6, 混老頭 6, 七対子 2 with four of a kind', () => {
   let r = ev('333m333p333s567s1z', '1z');
   assert.equal(hanOf(r, '三色同刻'), 6);
   r = ev('111m999p99s11z', '9s', {}, [M('pon', '777z')]);
   assert.equal(hanOf(r, '混老頭'), 6);
   r = ev('1111m3377p5599s7z', '7z');
   assert.equal(r.form, 'chiitoi');
-  assert.equal(hanOf(r, '七対子'), 3);
+  assert.equal(hanOf(r, '七対子'), 2);
   assert.equal(r.fu, 25);
   assert.equal(shanten(P('1111m3377p5599s7z'), 0, { chiitoiQuads: true }), 0);
   assert.equal(shanten(P('1111m3377p5599s7z'), 0), 2); // 通常ルールでは4枚使い不可
@@ -190,7 +190,7 @@ test('yaku: 連三対2・連七対 役満 (七対子の形だけ)', () => {
   let r = ev('223344m5577p11z9s', '9s');
   assert.equal(r.form, 'chiitoi');
   assert.equal(hanOf(r, '連三対'), 2);
-  assert.equal(hanOf(r, '七対子'), 3);
+  assert.equal(hanOf(r, '七対子'), 2);
   // 順子として読むとき（一盃口など）は成立しない
   r = ev('223344m567p11z78s', '9s');
   assert.equal(hanOf(r, '連三対'), undefined);
@@ -886,7 +886,7 @@ test('room: settings are sanitized', () => {
   assert.equal(s.yakuTable.chiitoitsu.enabled, true);
   const off = sanitizeSuperChantaSettings({ yakuTable: { chiitoitsu: { enabled: false }, tanyao: { enabled: 'no' } } }).yakuTable;
   assert.equal(off.chiitoitsu.enabled, false);
-  assert.equal(off.chiitoitsu.closed, 3);
+  assert.equal(off.chiitoitsu.closed, 2);
   assert.equal(off.tanyao.enabled, true);
 });
 
@@ -1009,7 +1009,7 @@ test('yaku: 三色同四は七対子型でも三槓子型でも独立して複�
   assert.equal(r.form, 'chiitoi');
   assert.equal(hanOf(r, '三色同四'), 2);
   assert.equal(hanOf(r, '三色同対'), 2);
-  assert.equal(hanOf(r, '七対子'), 3);
+  assert.equal(hanOf(r, '七対子'), 2);
   // 同じ数でなければ三色同対
   r = ev('2255m2255p2255s1z', '1z');
   assert.equal(hanOf(r, '三色同四'), undefined);
@@ -1088,4 +1088,23 @@ test('engine: 赤背は伏せた手牌とツモ牌で別々に公開する', () 
       assert.equal(e.getView(e.dealer).players[e.dealer].drawnTile, drawn);
     }
   }
+});
+
+test('純カラは手牌内の4枚使いでも副露を含む4枚使いでも待ちに含める', () => {
+  const e = newEngine();
+  const hand = '123m456p789s1111z';
+  setTurn(e, 0, hand, '2z');
+  assert.ok(e.getActions(0).riichiDiscards.includes(e.players[0].drawnTileId));
+  const p = e.players[0];
+  p.hand = P(hand);
+  p.drawnTileId = null;
+  assert.deepEqual(e.waitsOf(0), [{ type: 'z', num: 1 }]);
+  assert.deepEqual(waitKinds(p.hand), []); // 共通ライブラリの標準設定は従来どおり
+  p.melds = [M('pon', '111z')];
+  p.hand = P('123m456p789s1z');
+  assert.deepEqual(e.waitsOf(0), [{ type: 'z', num: 1 }]);
+  p.melds = [];
+  p.hand = P(hand);
+  e._exhaustiveDraw();
+  assert.equal(e.result.tenpai[0], true);
 });

@@ -45,7 +45,7 @@ function sanitizeDora(raw) {
 // 設定で採用を選べる途中流局
 const ABORTIVE_DRAW_KEYS = ['kyuushu', 'suufon', 'suucha', 'suukaikan'];
 
-const SHANTEN_OPTS = { chiitoiQuads: true };
+const SHANTEN_OPTS = { chiitoiQuads: true, includeEmptyWaits: true };
 const WIND_LABEL = ['東', '南', '西', '北'];
 
 function roundLabel(roundIdx) {
