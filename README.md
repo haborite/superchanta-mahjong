@@ -1,6 +1,6 @@
 # スーパーチャンタ麻雀（超帯么九麻雀）
 
-[ブラウザで遊ぶ](https://superchanta.haborite.com/) · [公式ルール仕様書（Lean 4）](rules/README.md) · [開発・検証](#開発と検証)
+[ブラウザで遊ぶ](https://superchanta.haborite.com/) · [公式ルール仕様書（Lean 4）](rules/README.md) · [Ludii 版](ludii/README.md) · [開発・検証](#開発と検証)
 
 4人打ちの立直麻雀です。混全帯么九（チャンタ）は門前で4翻、純全帯么九（ジュンチャン）は6翻。鳴いてもそれぞれ3翻、5翻あります。
 

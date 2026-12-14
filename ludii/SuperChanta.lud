@@ -1,0 +1,243 @@
+// Super Chanta / 超帯么九麻雀 — Ludii 1.3.14 + tile referee.
+// P1..P4 are fixed seats. The referee provides tile observations, never points.
+// Stage 0 = choose a tile/action. 1 = read event. 3 = pay after win. 2 = settle atomically.
+// Counts give the occupied prefix in each bank of action sites.
+(define "Options"
+    (move Select (from (sites {#1}) if:(< (from) (+ #2 (var #3))))
+        (then (and {
+            (set Var "Stage" 1)
+            (if (and (>= #2 28) (< #2 84)) (set Var "Declare" (mover)) (set Var "Declare" 0))
+            (if (and (>= #2 28) (< #2 84)) (set Var "Bank" (+ (var "Bank") 1000)))
+            (moveAgain)
+        }))
+    )
+)
+
+// The referee supplies counts for ONE best reading, excluding ordinary yaku
+// and dora on a yakuman. Negative weights encode limit hands.
+(define "CountHand"
+    (set Var "Hand#1" (+ {
+        (* (var "riichi#1") (if (= (var "Exposed#1") 1) 0 1)) // 立直
+        (* (var "doubleRiichi#1") (if (= (var "Exposed#1") 1) 0 2)) // ダブル立直
+        (* (var "openRiichi#1") (if (= (var "Exposed#1") 1) 0 1)) // オープン立直
+        (* (var "ippatsu#1") (if (= (var "Exposed#1") 1) 0 1)) // 一発
+        (* (var "haitei#1") 1) // 海底摸月
+        (* (var "houtei#1") 1) // 河底撈魚
+        (* (var "rinshan#1") 1) // 嶺上開花
+        (* (var "chankan#1") 1) // 槍槓
+        (* (var "pinfu#1") (if (= (var "Exposed#1") 1) 0 1)) // 平和
+        (* (var "tanyao#1") 1) // 断么九
+        (* (var "yakuhai#1") 1) // 役牌（三元牌・自風・場風、1組ごと）
+        (* (var "iipeikou#1") (if (= (var "Exposed#1") 1) 1 2)) // 一盃口
+        (* (var "ryanpeikou#1") (if (= (var "Exposed#1") 1) 5 6)) // 二盃口
+        (* (var "isshokuSanjun#1") (if (= (var "Exposed#1") 1) 5 6)) // 一色三同順
+        (* (var "sanshoku#1") (if (= (var "Exposed#1") 1) 2 3)) // 三色同順
+        (* (var "isshokuSanbukou#1") (if (= (var "Exposed#1") 1) 1 2)) // 一色三歩高
+        (* (var "sanshokuSanbukou#1") 1) // 三色三歩高
+        (* (var "ittsu#1") (if (= (var "Exposed#1") 1) 3 4)) // 一気通貫
+        (* (var "kyoudouhou#1") (if (= (var "Exposed#1") 1) 2 3)) // 鏡同和
+        (* (var "sanshokuTsuukan#1") (if (= (var "Exposed#1") 1) 1 2)) // 三色通貫
+        (* (var "chanta#1") (if (= (var "Exposed#1") 1) 3 4)) // 混全帯么九
+        (* (var "junchan#1") (if (= (var "Exposed#1") 1) 5 6)) // 純全帯么九
+        (* (var "honroutou#1") 6) // 混老頭
+        (* (var "chiitoitsu#1") (if (= (var "Exposed#1") 1) 0 2)) // 七対子
+        (* (var "sanshokuDoutsui#1") (if (= (var "Exposed#1") 1) 0 2)) // 三色同対
+        (* (var "sanshokuDoushi#1") 2) // 三色同四
+        (* (var "toitoi#1") 2) // 対々和
+        (* (var "ryanankou#1") 1) // 二暗刻
+        (* (var "sanankou#1") 2) // 三暗刻
+        (* (var "sanshokuDoukou#1") 6) // 三色同刻
+        (* (var "sanrenkou#1") 6) // 三連刻
+        (* (var "sanrentai#1") (if (= (var "Exposed#1") 1) 0 2)) // 連三対
+        (* (var "shousangen#1") 2) // 小三元
+        (* (var "honitsu#1") (if (= (var "Exposed#1") 1) 2 3)) // 混一色
+        (* (var "chinitsu#1") (if (= (var "Exposed#1") 1) 5 6)) // 清一色
+        (* (var "uumensai#1") (if (= (var "Exposed#1") 1) 1 2)) // 五門斉
+        (* (var "shiiaru#1") (if (= (var "Exposed#1") 1) 1 0)) // 十二落抬
+        (* (var "iikantsu#1") 1) // 一槓子
+        (* (var "ryankantsu#1") 2) // 二槓子
+        (* (var "sankantsu#1") 6) // 三槓子
+        (* (var "suukantsu#1") -1) // 四槓子
+        (* (var "suurenkou#1") -1) // 四連刻
+        (* (var "suujuujun#1") -1) // 一色四同順
+        (* (var "shichirentai#1") (if (= (var "Exposed#1") 1) 0 -1)) // 連七対
+        (* (var "kokushi#1") (if (= (var "Exposed#1") 1) 0 -1)) // 国士無双
+        (* (var "suuankou#1") (if (= (var "Exposed#1") 1) 0 -1)) // 四暗刻
+        (* (var "daisangen#1") -1) // 大三元
+        (* (var "shousuushii#1") -1) // 小四喜
+        (* (var "daisuushii#1") -2) // 大四喜
+        (* (var "tsuuiisou#1") -1) // 字一色
+        (* (var "ryuuiisou#1") -1) // 緑一色
+        (* (var "chinroutou#1") -1) // 清老頭
+        (* (var "chuuren#1") (if (= (var "Exposed#1") 1) 0 -1)) // 九蓮宝燈
+        (* (var "junseiChuuren#1") (if (= (var "Exposed#1") 1) 0 -2)) // 純正九蓮宝燈
+        (* (var "tenhou#1") (if (= (var "Exposed#1") 1) 0 -1)) // 天和
+        (* (var "chiihou#1") (if (= (var "Exposed#1") 1) 0 -1)) // 地和
+        (var "Bonus#1")
+    }))
+)
+
+// Positive = han including dora; negative = minus the yakuman multiplier.
+(define "Basic"
+    (if (< (var "Hand#1") 0) (* -8000 (var "Hand#1"))
+        (if (= (var "Hand#1") 1) 250
+            (if (= (var "Hand#1") 2) 500
+                (if (= (var "Hand#1") 3) 1000 (* 500 (min 16 (var "Hand#1"))))
+            )
+        )
+    )
+)
+(define "Share" (if (or (= (var "Dealer") #1) (= (var "Dealer") #2)) 2 1))
+(define "Blocked" (and (= (var "Match#1#2") 1) (= (var "Open#2") 0)))
+
+// Payment from #1 to #2. Previously exited seats do not pay or receive.
+// Event: 0 ordinary action, 1 ron, 2 tsumo, 3 exhaustive, 4 nagashi.
+(define "Pay"
+    (if (or (= (var "Out#1") 1) (= (var "Out#2") 1)) 0
+        (if (= (var "Event") 1)
+            (if (= (var "Loser") #1) (* ("Basic" #2) (if (= (var "Dealer") #2) 6 4)) 0)
+            (if (= (var "Event") 4)
+                (if (= (var "Flow#2") 1) (* 2000 ("Share" #1 #2)) 0)
+                (if ("Blocked" #1 #2) 0
+                    (if (= (var "Event") 2) (* ("Basic" #2) ("Share" #1 #2))
+                        (if (and {
+                            (= (var "Event") 3)
+                            (= (var "Ready#1") 0)
+                            (= (var "Ready#2") 1)
+                        }) (/ 3000 (max 1 (* (var "Tenpai") (var "Noten")))) 0)
+                    )
+                )
+            )
+        )
+    )
+)
+
+// #1 receives the deposit only when first in discard order.
+(define "Delta"
+    (set Var "Delta#1"
+        (- (+ {("Pay" #2 #1) ("Pay" #3 #1) ("Pay" #4 #1)
+                (if (= (var "First") #1) (var "Bank") 0)})
+           (+ {("Pay" #1 #2) ("Pay" #1 #3) ("Pay" #1 #4)}))
+    )
+)
+(define "Net" (- (var "Delta#1") (if (= (var "Declare") #1) 1000 0)))
+(define "Collected" (if (not (= (var "Hand#1") 0)) (var "Delta#1") 0))
+(define "Resume"
+    (and {
+        (or (= (var "Event") 1) (= (var "Event") 2))
+        (< (var "Winners") 2)
+        (< (+ {("Collected" 1) ("Collected" 2) ("Collected" 3) ("Collected" 4)}) 8000)
+        (> (var "Live") 0)
+    })
+)
+(define "Leader"
+    (and {
+        (> (var "Delta#1") 0)
+        (> (score #2) (score #3))
+        (> (score #2) (score #4))
+        (> (score #2) (score #5))
+    })
+)
+(define "Finish"
+    (and {
+        (= (var "Stage") 0)
+        (>= (var "Round") 3)
+        (> (var "Event") 0)
+        (or {
+            ("Leader" 1 P1 P2 P3 P4)
+            ("Leader" 2 P2 P1 P3 P4)
+            ("Leader" 3 P3 P1 P2 P4)
+            ("Leader" 4 P4 P1 P2 P3)
+        })
+    })
+)
+// byScore overwrites the four scores with these tie-break keys. The adapter
+// decodes them using ceiling division. A draw can leave unclaimed deposits.
+(define "FinalPoints"
+    (+ (score #1) (if ("Leader" #2 #1 #3 #4 #5) (var "Bank") 0))
+)
+(define "Rank" (- (* 4 ("FinalPoints" #1 #2 #3 #4 #5)) (% (+ 4 (- #2 (var "Starter"))) 4)))
+
+(define "CanShield" (and (= (var "Locked") 0) (= (var "HasShield") 0)))
+(define "CanDeclare"
+    (and {(= (var "Locked") 0) (= (var "Called") 0) (>= (var "Live") 4)})
+)
+(define "CanKan" (and (> (var "Live") 0) (< (var "Kans") 5)))
+
+(game "Super Chanta"
+    (players 4)
+    (equipment {
+        (board (rectangle 9 14))
+        (piece "Disc" Each)
+    })
+    (rules
+        (play
+            (if (= (var "Stage") 0)
+                (or {
+                    (if (= (var "Response") 0)
+                        (or {
+                            ("Options" 0..13 0 "Discard")
+                            (if ("CanShield") ("Options" 14..27 14 "Shield"))
+                            (if ("CanDeclare")
+                                (or {
+                                    ("Options" 28..41 28 "Riichi")
+                                    ("Options" 56..69 56 "OpenRiichi")
+                                    (if ("CanShield") ("Options" 42..55 42 "RiichiShield"))
+                                    (if ("CanShield") ("Options" 70..83 70 "OpenShield"))
+                                })
+                            )
+                            (if ("CanKan") ("Options" 84..87 84 "Ankan"))
+                            (if (and ("CanKan") (= (var "Locked") 0)) ("Options" 88..91 88 "Kakan"))
+                            ("Options" 92 92 "Tsumo")
+                        })
+                        (or {
+                            ("Options" 93 93 "Pass")
+                            // Response 1 = discard, 2 = added kan. No concealed kan robbery.
+                            (if (and (<= (var "Response") 2) (= (var "Furiten") 0))
+                                ("Options" 94 94 "Ron"))
+                            (if (and {(= (var "Response") 1) (= (var "Locked") 0) (> (var "Live") 0)})
+                                (or {
+                                    (if ("CanKan") ("Options" 95 95 "Minkan"))
+                                    ("Options" 96..97 96 "Pon")
+                                    (if (= (mover) (var "NextActive")) ("Options" 98..109 98 "Chi"))
+                                })
+                            )
+                        })
+                    )
+                })
+                (if (and (= (var "Stage") 1) (or (= (var "Event") 1) (= (var "Event") 2)))
+                    (move Select (from 112)
+                        (then (and {
+                            ("CountHand" 1) ("CountHand" 2) ("CountHand" 3) ("CountHand" 4)
+                            (set Var "Stage" 3)
+                            (moveAgain)
+                        }))
+                    )
+                (if (!= (var "Stage") 2)
+                    (move Select (from 110)
+                        (then (and {
+                            ("Delta" 1 2 3 4) ("Delta" 2 1 3 4)
+                            ("Delta" 3 1 2 4) ("Delta" 4 1 2 3)
+                            (set Var "Stage" 2)
+                            (moveAgain)
+                        }))
+                    )
+                    (move Select (from 111)
+                        (then (and {
+                            (addScore P1 ("Net" 1)) (addScore P2 ("Net" 2))
+                            (addScore P3 ("Net" 3)) (addScore P4 ("Net" 4))
+                            (if ("Resume") (set Var "SCResume" 1) (set Var "SCResume" 0))
+                            (if (> (var "First") 0) (set Var "Bank" 0))
+                            (set Var "Stage" 0)
+                            (set NextPlayer (player (var "Actor")))
+                        }))
+                    )
+                ))
+            )
+        )
+        (end (if ("Finish") (byScore {
+            (score P1 ("Rank" P1 1 P2 P3 P4)) (score P2 ("Rank" P2 2 P1 P3 P4))
+            (score P3 ("Rank" P3 3 P1 P2 P4)) (score P4 ("Rank" P4 4 P1 P2 P3))
+        })))
+    )
+)
