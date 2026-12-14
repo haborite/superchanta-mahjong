@@ -622,7 +622,6 @@ class SuperChantaEngine {
     if (rons.length === 2 && !this.doubleRon) rons = rons.slice(0, 1);
     if (rons.length) { this._doRon(rons); return; }
     if (c.kind === 'chankan') { this.claim = null; this._completeKakan(c.from, c.tile); return; }
-    if (c.kind === 'ankan_kokushi') { this.claim = null; this._afterKan(c.from); return; }
     for (const type of ['minkan', 'pon', 'chi']) {
       const k = order.find(i => c.responses[i] && c.responses[i].type === type);
       if (k !== undefined) { this._doCall(k, type, c.responses[k].tileIds); return; }
@@ -699,18 +698,7 @@ class SuperChantaEngine {
     this._revealPendingDora();
     this.wall.doraRevealed = Math.min(5, this.wall.doraRevealed + 1); // 暗槓は即めくり
     this._pushEvent({ kind: 'ankan', player: p, tile: tiles[0] });
-    // 国士無双のみ暗槓を槍槓できる
-    const options = {};
-    for (let k = 1; k < CONFIG.seats; k++) {
-      const c = (p + k) % CONFIG.seats;
-      if (!this.isActive(c)) continue;
-      const res = this.canRon(c, tiles[0], { isChankan: true });
-      if (res && res.form === 'kokushi') options[c] = { kind: 'claim', ron: true, pon: [], chi: [], minkan: [], chankan: true };
-    }
-    if (Object.keys(options).length) {
-      this._openClaim({ kind: 'ankan_kokushi', from: p, tile: tiles[0], options });
-      return;
-    }
+    // 暗槓にはロンの応答を設けず、そのまま嶺上牌を引く。
     this._afterKan(p);
   }
 
@@ -870,7 +858,7 @@ class SuperChantaEngine {
 
   _doRon(winners) {
     const c = this.claim;
-    const isChankan = c.kind === 'chankan' || c.kind === 'ankan_kokushi';
+    const isChankan = c.kind === 'chankan';
     const discarder = this.players[c.from];
     // 立直宣言牌でロンされても立直は成立する。立直棒は供託に出し、和了者が受け取る
     this._establishRiichi(c.from);
@@ -899,9 +887,7 @@ class SuperChantaEngine {
     this.kyoutaku = 0;
     this.claim = null;
     for (const w of winners) this._pushEvent({ kind: 'ron', player: w, tile: c.tile, from: c.from });
-    // 局が続くとき: 暗槓（国士の槍槓）なら暗槓した人が嶺上牌をツモる。それ以外は放銃者の次の人から
-    const resume = c.kind === 'ankan_kokushi' ? { player: c.from, rinshan: true } : { after: c.from };
-    this._finishWin(wins, c.from, deltas, resume);
+    this._finishWin(wins, c.from, deltas, { after: c.from });
   }
 
   // ダブロン・トリプルロンは1回の精算として扱う（間に終了判定を挟まない）
@@ -949,8 +935,7 @@ class SuperChantaEngine {
     this._interrupt();
     this._revealPendingDora();
     this._pushEvent({ kind: 'resume' });
-    if (r.rinshan) this._draw(r.player, true);
-    else this._draw(this._nextActive(r.after), false);
+    this._draw(this._nextActive(r.after), false);
   }
 
   // ---------------------------------------------------------------- draws

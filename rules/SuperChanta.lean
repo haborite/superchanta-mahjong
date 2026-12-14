@@ -139,3 +139,22 @@ private def greenCheck (w : Tile) :=
 #guard (greenCheck 81).any fun s => s.awards == [("緑一色",1)]
 #guard (greenCheck 80).any fun s => s.multiples == 0 && s.awards.contains ("赤ドラ",1)
 end SuperChanta
+
+namespace SuperChanta
+-- 南家は国士無双の中待ち。東家が中の4枚目を引いた局面で暗槓と加槓を比較する。
+private def kanExample (pon : Bool) : Table :=
+  let rest := [4,8,12,16,20,24,28,40,44,48]
+  let east : Player := if pon then
+    {hand := rest, melds := [⟨⟨33,false,true,false⟩,[132,133,134]⟩]}
+    else {hand := [132,133,134] ++ rest}
+  let south : Player := {hand := [0,32,36,68,72,104,108,112,116,120,124,128,129]}
+  {starter := 0, phase := .turn 0 (some 135) false, intact := false,
+   live := [50,51], reserve := [52], indicators := [53],
+   player := fun i => if i == 0 then east else if i == 1 then south else {}}
+private def southRon : Replies := fun i => if i == 1 then .ron else .pass
+#guard (play (kanExample false) (.concealedKan 33) southRon).isNone
+#guard (play (kanExample false) (.concealedKan 33)).any fun s =>
+  s.phase == .turn 0 (some 52) true && s.shown == 1 && !(s.player 1).temporary
+#guard (play (kanExample true) (.addKan 135) southRon).any fun s =>
+  s.points 1 == 32000 && (s.player 1).won == some 135
+end SuperChanta

@@ -1128,3 +1128,29 @@ test('緑一色は通常の三索なら成立し、和了牌・手牌・副露�
     assert.equal(hanOf(result, '赤ドラ'), 1);
   }
 });
+
+test('国士無双の中待ちでも暗槓にはロンできず、加槓にはロンできる', () => {
+  for (const added of [false, true]) {
+    const e = newEngine();
+    e.players[1].hand = P('19m19p19s1234566z');
+    e.players[2].hand = P(NOTEN13);
+    e.players[3].hand = P(NOTEN13);
+    if (added) e.players[0].melds = [M('pon', '777z')];
+    setTurn(e, 0, added ? '2345678m234p' : '2345678m234p777z', '7z');
+    if (added) {
+      assert.ok(e.handleAction(0, { type: 'kakan', tileId: e.players[0].drawnTileId }).ok);
+      assert.ok(e.getActions(1).chankan && e.getActions(1).ron);
+      assert.ok(e.handleAction(1, { type: 'ron' }).ok);
+      assert.equal(e.result.deltas[1], 32000);
+      assert.equal(e.players[0].melds[0].type, 'pon');
+      assert.equal(e.wall.rinshanUsed, 0);
+    } else {
+      assert.ok(e.handleAction(0, { type: 'ankan', kind: '7z' }).ok);
+      assert.equal(e.getActions(1), null);
+      assert.equal(e.players[1].tempFuriten, false);
+      assert.equal(e.players[0].drawnTileId, e.wall.rinshan[0].id);
+      assert.equal(e.wall.doraRevealed, 1);
+      assert.equal(e.handleAction(1, { type: 'ron' }).ok, false);
+    }
+  }
+});

@@ -19,16 +19,15 @@ inductive Reply where
 abbrev Replies := Seat → Reply
 def passes : Replies := fun _ => .pass
 inductive Offer where
-  | river | concealed | added
+  | river | added
   deriving BEq, Repr
 
 def kanAllowed (s : Table) := !s.live.isEmpty && !s.reserve.isEmpty
 def ronScore (s : Table) (i : Seat) (w : Tile) (mode : Offer) : Option Score := do
   let p := s.player i
   guard p.active
-  let score ← s.result i w false false (mode != .river)
+  let score ← s.result i w false false (mode == .added)
   guard (!p.furiten && p.wait.contains (kind w))
-  guard (mode != .concealed || score.awards.any (fun y => y.1 == "国士無双"))
   return score
 
 /-- 呼び出す牌の実体まで指定する。赤と通常の選択が区別される。 -/
@@ -83,7 +82,7 @@ def ron (s : Table) (src : Seat) (w : Tile) (mode : Offer)
     else p}
   let u := settle t m ws
   if u.phase != s.phase then some u
-  else if mode == .concealed then drawTile u src true else advance u src
+  else advance u src
 
 def resolve (s : Table) (src : Seat) (w : Tile) (mode : Offer) (rs : Replies) : Option Table := do
   let order := after src
@@ -100,7 +99,6 @@ def resolve (s : Table) (src : Seat) (w : Tile) (mode : Offer) (rs : Replies) : 
     else if p.ready then {p with permanent := true} else {p with temporary := true}}
   if !ws.isEmpty then ron t src w mode ws scores
   else match mode with
-  | .concealed => drawTile t src true
   | .added => completeAdded t src w
   | .river =>
     let best := (order.map (priority ∘ rs)).foldl max 0
@@ -152,7 +150,9 @@ def play (s : Table) (a : Move) (rs : Replies := passes) : Option Table := do
     guard (kanAllowed s && same.length == 4)
     guard (!p.ready || (kind w == k && !p.wait.isEmpty && p.wait == waits rest ms))
     let t := (s.put i {p with hand := rest, melds := ms}).interrupt.showPending
-    resolve {t with live := t.live.dropLast, shown := t.shown+1} i (same.headD w) .concealed rs
+    -- 暗槓は国士無双を含めて槍槓不可。全席の応答はパスに限る。
+    guard (seats.all fun j => rs j == .pass)
+    drawTile {t with live := t.live.dropLast, shown := t.shown+1} i true
   | .addKan w =>
     let tile ← drawn
     let xs := p.hand ++ [tile]
