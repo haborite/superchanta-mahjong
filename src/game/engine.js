@@ -23,8 +23,8 @@ const CONFIG = {
   riichiCost: 1000,
   honbaPoints: 300,
   notenTotal: 3000,
-  standardMs: 5000,
-  reserveMs: 10000,
+  standardMs: 10000,
+  reserveMs: 60000,
   fastResponseMs: 1000,
   resultMaxMs: 30000,
   autoDiscardDelayMs: 700,
@@ -32,14 +32,14 @@ const CONFIG = {
   endCheckFromRound: 3, // 東4局（4人目の親）から終了判定
   minWinTotal: 8000, // 和了者の合計取得点がこれに満たなければ、残りの人で局を続ける
   maxWinners: 2, // 一局で和了できる最大人数（1 = 続行なし）
-  redDoraNumbers: [], // 初期値は赤なし。部屋の設定で 3・5・7 をそれぞれ入れるか選べる
+  redDoraNumbers: [3, 7], // 部屋の設定で 3・5・7 をそれぞれ入れるか選べる
   scoring: 'simple', // 点数計算: simple = 簡素化方式（符計算なし）、standard = 慣用方式
 };
 
 const DORA_KEYS = ['omote', 'ura', 'kan', 'kanUra'];
 
 function sanitizeDora(raw) {
-  return Object.fromEntries(DORA_KEYS.map(key => [key, raw?.[key] !== false]));
+  return Object.fromEntries(DORA_KEYS.map(key => [key, typeof raw?.[key] === 'boolean' ? raw[key] : key === 'kan' || key === 'kanUra']));
 }
 
 // 設定で採用を選べる途中流局
@@ -52,7 +52,7 @@ function roundLabel(roundIdx) {
   return `${WIND_LABEL[Math.floor(roundIdx / 4) % 4]}${(roundIdx % 4) + 1}局`;
 }
 
-// 赤ドラ: 指定した数（初期値は赤なし）を各色1枚ずつ
+// 赤ドラ: 指定した数（初期値は3・7）を各色1枚ずつ
 function createSuperChantaTiles(redDoraNumbers = CONFIG.redDoraNumbers) {
   const tiles = createTileSet({ redDoraNumber: 5 });
   const seen = new Set();
@@ -70,7 +70,7 @@ class SuperChantaEngine {
    * @param {string[]} playerNames four names
    * @param {object} settings { random, timeControl (default true), standardMs, reserveMs,
    *   autoDiscardDelayMs, firstDealer, shieldSlots (default 1), shieldOrientation, yakuTable,
-   *   redDoraNumbers (default [] = 赤なし), minWinTotal (default 8000), maxWinners (default 2),
+   *   redDoraNumbers (default [3, 7]), minWinTotal (default 8000), maxWinners (default 2),
    *   doubleRon (default true), tripleRon (default true),
    *   abortiveDraws: { kyuushu, suufon, suucha, suukaikan } (default all false),
    *   scoring: 'simple' | 'standard' (default 'simple') }
@@ -1104,13 +1104,9 @@ class SuperChantaEngine {
     const r = this.result;
     if (r.gameEnds) { this._endGame(); return; }
     if (r.continues) { this._resumeRound(); return; }
-    if (this.roundWins.length) {
-      if (r.renchan) this.honba++;
-      else { this.honba = 0; this.roundIdx++; }
-    } else {
-      this.honba++;
-      if (!r.renchan) this.roundIdx++;
-    }
+    // 連荘なら本場+1、親流れなら次の親で本場0（和了・流局とも同じ）
+    if (r.renchan) this.honba++;
+    else { this.honba = 0; this.roundIdx++; }
     this._startRound();
   }
 

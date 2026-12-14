@@ -242,12 +242,18 @@ input[type=text] {
   padding: 3px 6px; color: var(--text); font-size: 1em;
   background: #0f2a26; border: 1px solid #47756c; border-radius: 4px;
 }
-.replay-bar input[type=range] { width: 180px; accent-color: #68c4ad; }
-.replay-bar .rp-label { min-width: 16em; color: #d7f7ef; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.replay-bar input[type=range] { flex: 0 0 180px; width: 180px; accent-color: #68c4ad; }
+/* 場面ごとに文字数が変わっても、ほかの操作部品の位置が動かない（折り返しで明滅しない）よう幅を固定する */
+.replay-bar #rpPlay { flex: 0 0 auto; min-width: 5.5em; text-align: center; }
+.replay-bar .rp-label {
+  flex: 0 0 24em; width: 24em; color: #d7f7ef; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (min-width: 701px) { .replay-bar { flex-wrap: nowrap; } }
 body.replaying #game { padding-bottom: 46px; }
 body.replaying #overlay { padding-bottom: 60px; }
 body.replaying .overlay-panel { max-height: calc(100vh - 80px); }
 @media (max-width: 700px) {
-  .replay-bar .rp-label { min-width: 0; white-space: normal; flex-basis: 100%; text-align: center; }
-  .replay-bar input[type=range] { width: 120px; }
+  .replay-bar .rp-label { order: -1; flex: 0 0 100%; width: auto; text-align: center; }
+  .replay-bar input[type=range] { flex-basis: 120px; width: 120px; }
 }

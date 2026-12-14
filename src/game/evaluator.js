@@ -145,18 +145,24 @@ function countSequencePairs(seqs, matches) {
   return count;
 }
 
-function isJuujikyou(groups, pair) {
-  const suits = [...new Set(groups.map(g => g.tiles[0].type))];
-  if (suits.length !== 2 || suits.includes('z')) return false;
-  if (!isHonor(pair) && (pair.num !== 5 || suits.includes(pair.type))) return false;
-  const bySuit = suits.map(suit => groups.filter(g => g.tiles[0].type === suit)
-    .map(g => ({ kind: g.kind, size: g.tiles.length, start: seqStart(g) }))
-    .sort((a, b) => a.start - b.start));
-  if (bySuit.some(gs => gs.length !== 2)) return false;
-  const [[a, b], other] = bySuit;
-  return a.kind === b.kind && a.size === b.size && a.start < b.start
-    && a.start + b.start === (a.kind === 'seq' ? 8 : 10)
-    && bySuit[0].every((g, i) => g.kind === other[i].kind && g.size === other[i].size && g.start === other[i].start);
+// 鏡同和：雀頭を除いた二色の数牌が各6枚で、数字の構成が一致する。
+// tiles は12枚（槓子は3枚に数える）
+function isKyoudouhou(tiles) {
+  const count = suit => {
+    const c = Array(10).fill(0);
+    for (const t of tiles) if (t.type === suit) c[t.num]++;
+    return c;
+  };
+  const counts = Object.fromEntries(SUIT_TYPES.map(s => [s, count(s)]));
+  const total = c => c.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < SUIT_TYPES.length; i++) {
+    for (let j = i + 1; j < SUIT_TYPES.length; j++) {
+      const a = counts[SUIT_TYPES[i]];
+      const b = counts[SUIT_TYPES[j]];
+      if (total(a) === 6 && a.every((n, k) => n === b[k])) return true;
+    }
+  }
+  return false;
 }
 
 function isValueWind(t, ctx) {
@@ -241,8 +247,17 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
       const copies = Math.min(...SUIT_TYPES.map(type => counts.get(tileKind({ type, num })) || 0));
       samePairs += Math.floor(copies / 2);
     }
-    if (samePairs) addBest(samePairs >= 2
-      ? ['sanshokuDoutsui', 'doubleSanshokuDoutsui'] : ['sanshokuDoutsui']);
+    // 三色同四：同じ数の牌を三色とも4枚ずつ（三色同対の組が同じ数で2組）
+    const doushi = [1, 2, 3, 4, 5, 6, 7, 8, 9].some(num =>
+      SUIT_TYPES.every(type => (counts.get(tileKind({ type, num })) || 0) >= 4));
+    if (samePairs) add('sanshokuDoutsui');
+    if (doushi) add('sanshokuDoushi');
+    // 七対子ではどの対子も雀頭にできる。4枚使いでも除くのは2枚だけ。
+    const mirror = [...counts.keys()].some(kind => {
+      let removed = 0;
+      return isKyoudouhou(allTiles.filter(t => tileKind(t) !== kind || removed++ >= 2));
+    });
+    if (mirror) add('kyoudouhou');
     if (maxPairRun >= 3) add('sanrentai'); // 七対子の形のときだけ（順子として読むときは成立しない）
     situational();
     compositionYaku(allTiles, add);
@@ -334,13 +349,16 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   const laoshaofu = countSequencePairs(seqs, (a, b) =>
     a.tiles[0].type === b.tiles[0].type && Math.abs(seqStart(a) - seqStart(b)) === 6);
   if (laoshaofu) addBest(laoshaofu === 2 ? ['laoshaofu', 'doubleLaoshaofu'] : ['laoshaofu']);
-  if (menzen && isJuujikyou(groups, pair[0])) add('juujikyou');
+  if (isKyoudouhou(groups.flatMap(g => g.tiles.slice(0, 3)))) add('kyoudouhou');
+  // 三色同四（槓子）：同じ数の槓子が三色にある。三槓子・三色同刻と複合する
+  if ([1, 2, 3, 4, 5, 6, 7, 8, 9].some(n => SUIT_TYPES.every(s =>
+    groups.some(g => g.kan && g.tiles[0].type === s && g.tiles[0].num === n)))) add('sanshokuDoushi');
   // 連順：最小の数が1つずつ（n, n+1, n+2）または2つずつ（n, n+2, n+4）ずれる順子3組
   const RENJUN = [];
   for (const step of [1, 2]) for (let n = 1; n + 2 * step <= 7; n++) RENJUN.push([n, n + step, n + 2 * step]);
-  // 一色連順：同じ色で連順
+  // 一色三歩高：同じ色で連順
   if (SUIT_TYPES.some(s => RENJUN.some(nums => nums.every(n => hasSeq(s, n))))) add('isshokuSanbukou');
-  // 三色連順・三色通貫：3色に1組ずつ、連順または 1, 4, 7（通貫）
+  // 三色三歩高・三色通貫：3色に1組ずつ、連順または 1, 4, 7（通貫）
   const threeColors = nums => SUIT_PERMS.some(perm => perm.every((s, k) => hasSeq(s, nums[k])));
   if (RENJUN.some(threeColors)) add('sanshokuSanbukou');
   if (threeColors([1, 4, 7])) add('sanshokuTsuukan');
@@ -366,7 +384,7 @@ function evaluateReading(reading, hand13, winTile, melds, ctx, table) {
   addBest([concealedTriCount >= 2 && 'ryanankou', concealedTriCount >= 3 && 'sanankou'].filter(Boolean));
   addBest([kanCount >= 1 && 'iikantsu', kanCount >= 2 && 'ryankantsu', kanCount >= 3 && 'sankantsu'].filter(Boolean));
   if (dragonTris === 2 && isDragon(pair[0])) add('shousangen');
-  if (melds.length === 4 && melds.every(m => m.type !== 'ankan')) add('shiiaru');
+  if (!ctx.isTsumo && melds.length === 4 && melds.every(m => m.type !== 'ankan')) add('shiiaru');
 
   const unitsWithPair = [...groups, { tiles: pair }];
   if (allTiles.every(isTerminalOrHonor)) {

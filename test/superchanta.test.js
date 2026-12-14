@@ -85,36 +85,47 @@ test('yaku: 三色同刻 6, 混老頭 6, 七対子 3 with four of a kind', () =>
   assert.deepEqual(waitKinds(P('1111m3377p5599s7z'), 0, { chiitoiQuads: true }).map(t => `${t.num}${t.type}`), ['7z']);
 });
 
+// 二色同刻・ダブル二色同刻は初期設定では採用しない
+const DOUKOU = sanitizeYakuTable({ nishokuDoukou: { enabled: true }, souNidoukou: { enabled: true } });
+
+test('yaku: 二色同刻・ダブル二色同刻 are off by default', () => {
+  assert.equal(hanOf(ev('333m333p567s789s1z', '1z', { isRiichi: true }), '二色同刻'), undefined);
+  assert.equal(hanOf(ev('333m333p777m5z', '5z', {}, [M('pon', '777p')]), 'ダブル二色同刻'), undefined);
+});
+
 test('yaku: 二色同刻 1, not combined with 三色同刻', () => {
-  let r = ev('333m333p567s789s1z', '1z');
+  let r = ev('333m333p567s789s1z', '1z', {}, [], DOUKOU);
   assert.equal(hanOf(r, '二色同刻'), 1);
-  r = ev('567s789s1z', '1z', {}, [M('pon', '555m'), M('pon', '555p')]);
+  r = ev('567s789s1z', '1z', {}, [M('pon', '555m'), M('pon', '555p')], DOUKOU);
   assert.equal(hanOf(r, '二色同刻'), 1);
-  r = ev('333m333p333s567s1z', '1z');
+  r = ev('333m333p333s567s1z', '1z', {}, [], DOUKOU);
   assert.equal(hanOf(r, '三色同刻'), 6);
   assert.equal(hanOf(r, '二色同刻'), undefined);
-  r = ev('333m333p333s567s1z', '1z', {}, [], { ...defaultYakuTable(), sanshokuDoukou: { closed: 0, open: 0 } });
+  r = ev('333m333p333s567s1z', '1z', {}, [], { ...DOUKOU, sanshokuDoukou: { closed: 0, open: 0 } });
   assert.equal(hanOf(r, '二色同刻'), 1);
 });
 
 test('yaku: ダブル二色同刻 2 (二色同刻の形が2つ、食い下がりなし、二色同刻とは複合しない)', () => {
-  let r = ev('333m333p777m5z', '5z', {}, [M('pon', '777p')]);
+  let r = ev('333m333p777m5z', '5z', {}, [M('pon', '777p')], DOUKOU);
   assert.equal(hanOf(r, 'ダブル二色同刻'), 2);
   assert.equal(hanOf(r, '二色同刻'), undefined);
-  r = ev('333m777m5z', '5z', {}, [M('pon', '333s'), M('pon', '777p')]);
+  r = ev('333m777m5z', '5z', {}, [M('pon', '333s'), M('pon', '777p')], DOUKOU);
   assert.equal(hanOf(r, 'ダブル二色同刻'), 2);
   // 同じ数の刻子が2色ずつでなければ二色同刻のみ
-  r = ev('333m333p777m5z', '5z', {}, [M('pon', '888p')]);
+  r = ev('333m333p777m5z', '5z', {}, [M('pon', '888p')], DOUKOU);
   assert.equal(hanOf(r, 'ダブル二色同刻'), undefined);
   assert.equal(hanOf(r, '二色同刻'), 1);
   // 無効にすると二色同刻
-  r = ev('333m333p777m5z', '5z', {}, [M('pon', '777p')], { ...defaultYakuTable(), souNidoukou: { closed: 4, open: 4, enabled: false } });
+  r = ev('333m333p777m5z', '5z', {}, [M('pon', '777p')], { ...DOUKOU, souNidoukou: { closed: 4, open: 4, enabled: false } });
   assert.equal(hanOf(r, '二色同刻'), 1);
 });
 
 test('yaku: added yaku (十二落抬・五門斉・一色三同順・三連刻・大于五・小于五)', () => {
-  let r = ev('6z', '6z', {}, [M('chi', '123m'), M('pon', '999p'), M('minkan', '1111s'), M('pon', '777z')]);
+  let r = ev('6z', '6z', {}, [M('chi', '123m'), M('pon', '999p'), M('minkan', '1111s'), M('pon', '111z')]);
   assert.equal(hanOf(r, '十二落抬'), 1);
+  assert.equal(hanOf(r, '五門斉'), 1);
+  const draw = ev('6z', '6z', { isTsumo: true }, [M('chi', '123m'), M('pon', '999p'), M('minkan', '1111s'), M('pon', '111z')]);
+  assert.equal(hanOf(draw, '十二落抬'), undefined);
   assert.equal(hanOf(r, '一槓子'), 1);
   r = ev('123m456p789s11z55z', '5z');
   assert.equal(hanOf(r, '五門斉'), 2);
@@ -221,35 +232,35 @@ test('yaku: 二暗刻1・三暗刻2 (複合しない)', () => {
   assert.equal(hanOf(r, '三暗刻'), undefined);
 });
 
-test('yaku: 一色四同順 役満・一色連順 1/1・三色連順 1/1・三色通貫 2/1', () => {
+test('yaku: 一色四同順 役満・一色三歩高 2/1・三色三歩高 1/1・三色通貫 2/1', () => {
   let r = ev('234p234p234p78s55z', '9s');
   assert.equal(r.yakumanCount, 0); // 同じ順子3組だけでは一色四同順ではない
   r = ev('234p23p55z', '4p', {}, [M('chi', '234p'), M('chi', '234p')]);
   assert.equal(hanOf(r, '一色四同順'), 'Y1');
-  // 一色連順：最小の数が1つずつ、または2つずつずれる
+  // 一色三歩高：最小の数が1つずつ、または2つずつずれる
   r = ev('123m234m345m78p55z', '9p');
-  assert.equal(hanOf(r, '一色連順'), 1);
+  assert.equal(hanOf(r, '一色三歩高'), 2);
   r = ev('234m345m78p55z', '9p', {}, [M('chi', '123m')]);
-  assert.equal(hanOf(r, '一色連順'), 1);
+  assert.equal(hanOf(r, '一色三歩高'), 1);
   r = ev('234m456m678m78p55z', '9p'); // 2つずつずれるものも認める
-  assert.equal(hanOf(r, '一色連順'), 1);
+  assert.equal(hanOf(r, '一色三歩高'), 2);
   r = ev('123m345m567m78p55z', '9p');
-  assert.equal(hanOf(r, '一色連順'), 1);
+  assert.equal(hanOf(r, '一色三歩高'), 2);
   r = ev('123m456m789m78p55z', '9p'); // 3つずつ（1・4・7）は一気通貫で、連順ではない
-  assert.equal(hanOf(r, '一色連順'), undefined);
+  assert.equal(hanOf(r, '一色三歩高'), undefined);
   r = ev('123m234m456m78p55z', '9p', { isRiichi: true }); // ずれ幅がそろっていない
-  assert.equal(hanOf(r, '一色連順'), undefined);
-  // 三色連順：3色に1組ずつ
+  assert.equal(hanOf(r, '一色三歩高'), undefined);
+  // 三色三歩高：3色に1組ずつ
   r = ev('345m234p456s78s55z', '9s');
-  assert.equal(hanOf(r, '三色連順'), 1);
+  assert.equal(hanOf(r, '三色三歩高'), 1);
   r = ev('234p456s78s55z', '9s', {}, [M('chi', '345m')]);
-  assert.equal(hanOf(r, '三色連順'), 1);
+  assert.equal(hanOf(r, '三色三歩高'), 1);
   r = ev('234m456p678s78s55z', '9s'); // 2つずつずれるものも認める
-  assert.equal(hanOf(r, '三色連順'), 1);
+  assert.equal(hanOf(r, '三色三歩高'), 1);
   r = ev('123m345p567s78s55z', '9s');
-  assert.equal(hanOf(r, '三色連順'), 1);
+  assert.equal(hanOf(r, '三色三歩高'), 1);
   r = ev('123m345p678s78s55z', '9s', { isRiichi: true });
-  assert.equal(hanOf(r, '三色連順'), undefined);
+  assert.equal(hanOf(r, '三色三歩高'), undefined);
   // 三色通貫（花龍）
   r = ev('456m123p789s78s55z', '9s');
   assert.equal(hanOf(r, '三色通貫'), 2);
@@ -295,9 +306,8 @@ test('yaku: a yaku that is not adopted never counts; upgrades fall back', () => 
   assert.ok(!r || hanOf(r, '国士無双') === undefined);
 });
 
-test('tiles: no red dora by default; [3, 7] gives one 3 and one 7 per suit', () => {
-  assert.equal(createSuperChantaTiles().filter(t => t.isRedDora).length, 0);
-  const reds = createSuperChantaTiles([3, 7]).filter(t => t.isRedDora).map(t => `${t.num}${t.type}`).sort();
+test('tiles: default red dora gives one 3 and one 7 per suit', () => {
+  const reds = createSuperChantaTiles().filter(t => t.isRedDora).map(t => `${t.num}${t.type}`).sort();
   assert.deepEqual(reds, ['3m', '3p', '3s', '7m', '7p', '7s']);
 });
 
@@ -619,6 +629,28 @@ test('engine: the round ends when the winners gain enough or the winner limit is
   assert.equal(e.honba, 1);
 });
 
+test('engine: 本場は連荘で+1、親流れで0（和了・流局とも）', () => {
+  // 流局：親テンパイなら連荘、親ノーテンなら次の親が0本場から
+  for (const [dealerTenpai, round, honba] of [[true, 0, 2], [false, 1, 0]]) {
+    const e = newEngine();
+    e.honba = 1;
+    e.players.forEach((pl, i) => { pl.hand = P(i === 0 && dealerTenpai ? '234m567m789p34s99s' : NOTEN13); });
+    e._exhaustiveDraw();
+    assert.equal(e.result.renchan, dealerTenpai);
+    readyAll(e);
+    assert.equal(e.roundIdx, round);
+    assert.equal(e.honba, honba);
+  }
+  // 和了：子だけの和了なら次の親が0本場から
+  const e = newEngine({ maxWinners: 1 });
+  e.honba = 2;
+  setTurn(e, 1, CHEAP, '2s');
+  e.handleAction(1, { type: 'tsumo' });
+  readyAll(e);
+  assert.equal(e.roundIdx, 1);
+  assert.equal(e.honba, 0);
+});
+
 test('engine: triple ron is a win settled at once (三家和 allowed by default)', () => {
   const e = newEngine();
   for (const i of [1, 2, 3]) e.players[i].hand = P(CHEAP);
@@ -666,7 +698,7 @@ test('engine: without 二家和, a double ron goes to the player nearest the dis
 
 test('engine: 四開槓 is an abortive draw only when enabled, and normal dora rules cap kans at four', () => {
   for (const suukaikan of [false, true]) {
-    const e = newEngine(suukaikan ? { abortiveDraws: { suukaikan } } : {});
+    const e = newEngine({ dora: { omote: true, ura: true }, abortiveDraws: { suukaikan } });
     e.kanOwners = [0, 1, 1, 2];
     for (const i of [1, 2, 3]) e.players[i].hand = P(NOTEN13);
     setTurn(e, 0, '1111m3579p2468s1z', '1z');
@@ -832,10 +864,11 @@ test('room: settings are sanitized', () => {
   assert.equal(s.shieldSlots, 1);
   assert.equal(s.shieldOrientation, 'back');
   assert.equal(sanitizeSuperChantaSettings({ shieldOrientation: 'front' }).shieldOrientation, 'front');
-  assert.equal(s.time.standardSec, 5);
+  assert.equal(s.time.standardSec, 10);
+  assert.equal(s.time.reserveSec, 60);
   assert.equal(s.yakuTable.chiitoitsu.closed, 4);
   assert.equal(sanitizeSuperChantaSettings({ shieldSlots: 0 }).shieldSlots, 0);
-  assert.deepEqual(s.redDora, { three: false, five: false, seven: false, redBack: true });
+  assert.deepEqual(s.redDora, { three: true, five: false, seven: true, redBack: true });
   assert.deepEqual(s.continuation, { minWinTotal: 8000, maxWinners: 2 });
   assert.deepEqual(s.ron, { double: true, triple: true });
   assert.deepEqual(s.abortiveDraws, { kyuushu: false, suufon: false, suucha: false, suukaikan: false });
@@ -849,7 +882,7 @@ test('room: settings are sanitized', () => {
   assert.equal(sanitizeSuperChantaSettings({ suukaikan: true }).abortiveDraws.suukaikan, true);
   assert.deepEqual(sanitizeSuperChantaSettings({ continuation: { minWinTotal: 12000, maxWinners: 2 } }).continuation, { minWinTotal: 12000, maxWinners: 2 });
   assert.deepEqual(sanitizeSuperChantaSettings({ continuation: { minWinTotal: 7, maxWinners: 4 } }).continuation, { minWinTotal: 8000, maxWinners: 2 });
-  assert.deepEqual(sanitizeSuperChantaSettings({ redDora: { three: true, five: true, seven: 'x' } }).redDora, { three: true, five: true, seven: false, redBack: true });
+  assert.deepEqual(sanitizeSuperChantaSettings({ redDora: { three: true, five: true, seven: 'x' } }).redDora, { three: true, five: true, seven: true, redBack: true });
   assert.equal(s.yakuTable.chiitoitsu.enabled, true);
   const off = sanitizeSuperChantaSettings({ yakuTable: { chiitoitsu: { enabled: false }, tanyao: { enabled: 'no' } } }).yakuTable;
   assert.equal(off.chiitoitsu.enabled, false);
@@ -870,10 +903,10 @@ test('scoring: 簡素化方式 (符計算なし) の点数と表記', () => {
     hand13: P('123m456m789m34p99s'), winTile: P('2p')[0], melds: [], scoring: 'simple',
     ctx: { seatWind: 2, roundWind: 1, doraIndicators: [], uraIndicators: [], isTsumo: true },
   });
-  assert.equal(r.han, 6); // 一気通貫4・平和1・門前清自摸和1
+  assert.equal(r.han, 5); // 一気通貫4・平和1（門前清自摸和・老少副は初期設定で非採用）
   assert.equal(r.fu, null);
-  assert.equal(r.basePoints, 3000);
-  assert.equal(r.label, '跳満');
+  assert.equal(r.basePoints, 2500);
+  assert.equal(r.label, '満貫超え');
 });
 
 test('engine: 簡素化方式 is the default; no honba bonus and no rounding to 100', () => {
@@ -922,7 +955,11 @@ test('yaku: 二色同順と老少副は面子を使い回さず、上位役と�
   const table = sanitizeYakuTable({
     nishokuDoujun: { enabled: true },
     doubleNishokuDoujun: { enabled: true },
+    laoshaofu: { enabled: true },
+    doubleLaoshaofu: { enabled: true },
   });
+  // 老少副・ダブル老少副は初期設定では採用しない
+  assert.equal(hanOf(ev('123789m123p789s5z', '5z'), '老少副'), undefined);
   let r = ev('123789m123p789s5z', '5z', {}, [], table);
   assert.equal(hanOf(r, 'ダブル二色同順'), 2);
   assert.equal(hanOf(r, '二色同順'), undefined);
@@ -937,31 +974,58 @@ test('yaku: 二色同順と老少副は面子を使い回さず、上位役と�
   assert.equal(hanOf(r, 'ダブル二色同順'), undefined);
 });
 
-test('yaku: 三色同対・ダブル三色同対は七対子で判定する', () => {
+test('yaku: 三色同対は七対子で判定し、ダブル三色同対は廃止', () => {
   assert.equal(hanOf(ev('2255m2277p2288s1z', '1z'), '三色同対'), 2);
   const r = ev('2255m2255p2255s1z', '1z');
-  assert.equal(hanOf(r, 'ダブル三色同対'), 4);
-  assert.equal(hanOf(r, '三色同対'), undefined);
-  const table = sanitizeYakuTable({ doubleSanshokuDoutsui: { enabled: false } });
-  assert.equal(hanOf(ev('2255m2255p2255s1z', '1z', {}, [], table), '三色同対'), 2);
+  assert.equal(hanOf(r, '三色同対'), 2);
+  assert.equal(hanOf(r, 'ダブル三色同対'), undefined);
+  assert.equal(defaultYakuTable().doubleSanshokuDoutsui, undefined);
 });
 
-test('yaku: 十字鏡の4例と鏡映・雀頭・副露の条件', () => {
-  for (const [hand, win] of [
+const RIICHI = { isRiichi: true };
+test('yaku: 鏡同和は二色の12枚が同じ数の構成で、雀頭は自由', () => {
+  for (const [hand, win, melds = []] of [
+    ['123567s123567m8p', '8p'],
+    ['444456p444456s4z', '4z'],
+    ['224477m224477p4s', '4s'], // 七対子の形
     ['123789s123789m5p', '5p'],
-    ['345567p345567m5z', '5z'],
-    ['444666m44466p55s', '6p'],
-    ['222888s22288m11z', '8m'],
-  ]) assert.equal(hanOf(ev(hand, win), '十字鏡'), 4);
-  assert.equal(hanOf(ev('123789s123789m5m', '5m'), '十字鏡'), undefined);
-  assert.equal(hanOf(ev('123789s123789m4p', '4p'), '十字鏡'), undefined);
-  assert.equal(hanOf(ev('123789s123678m5z', '5z'), '十字鏡'), undefined);
-  assert.equal(hanOf(ev('789s123789m5p', '5p', {}, [M('chi', '123s')]), '十字鏡'), undefined);
+    ['567s123567m8p', '8p', [M('chi', '123s')]],
+  ]) assert.ok(hanOf(ev(hand, win, {}, melds), '鏡同和'), hand);
+  assert.equal(hanOf(ev('123567s123567m8p', '8p'), '鏡同和'), 3);
+  assert.equal(hanOf(ev('567s123567m8p', '8p', {}, [M('chi', '123s')]), '鏡同和'), 2);
+  // 雀頭が鏡の色でも成立する
+  assert.equal(hanOf(ev('123567s123567m8m', '8m', RIICHI), '鏡同和'), 3);
+  assert.equal(hanOf(ev('22224477m22447p', '7p'), '鏡同和'), 3);
+  // 数の構成が違うと成立しない
+  assert.equal(hanOf(ev('123567s123678m5z', '5z', RIICHI), '鏡同和'), undefined);
+  // 槓子は刻子と同じに数える
+  assert.equal(hanOf(ev('456p444456s4z', '4z', {}, [M('ankan', '4444p')]), '鏡同和'), 3);
+  // 十字鏡は廃止
+  assert.equal(defaultYakuTable().juujikyou, undefined);
+});
+
+test('yaku: 三色同四は七対子型でも三槓子型でも独立して複合する', () => {
+  let r = ev('2222m2222p2222s1z', '1z');
+  assert.equal(r.form, 'chiitoi');
+  assert.equal(hanOf(r, '三色同四'), 2);
+  assert.equal(hanOf(r, '三色同対'), 2);
+  assert.equal(hanOf(r, '七対子'), 3);
+  // 同じ数でなければ三色同対
+  r = ev('2255m2255p2255s1z', '1z');
+  assert.equal(hanOf(r, '三色同四'), undefined);
+  assert.equal(hanOf(r, '三色同対'), 2);
+  // 槓子：三槓子・三色同刻と複合する
+  r = ev('789m1z', '1z', {}, [M('ankan', '2222m'), M('minkan', '2222p'), M('ankan', '2222s')]);
+  assert.equal(hanOf(r, '三色同四'), 2);
+  assert.equal(hanOf(r, '三槓子'), 6);
+  assert.equal(hanOf(r, '三色同刻'), 6);
+  r = ev('222s789m1z', '1z', {}, [M('ankan', '2222m'), M('minkan', '2222p')]);
+  assert.equal(hanOf(r, '三色同四'), undefined);
 });
 
 test('engine: 表・裏・カン・カン裏ドラを独立に切り替えられる', () => {
   const defaults = sanitizeSuperChantaSettings();
-  assert.deepEqual(defaults.dora, { omote: true, ura: true, kan: true, kanUra: true });
+  assert.deepEqual(defaults.dora, { omote: false, ura: false, kan: true, kanUra: true });
   for (const key of Object.keys(defaults.dora)) {
     const dora = Object.fromEntries(Object.keys(defaults.dora).map(k => [k, k === key]));
     const e = new SuperChantaEngine(['a', 'b', 'c', 'd'], { timeControl: false, dora });

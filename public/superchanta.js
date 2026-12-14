@@ -92,7 +92,7 @@
     mode: { riichi: null, shield: false }, // riichi: null | 'closed' | 'open'
     prefs: {
       name: '',
-      time: { unlimited: false, standardSec: 5, reserveSec: 10 },
+      time: { unlimited: false, standardSec: 10, reserveSec: 60 },
       shieldSlots: 1, shieldOrientation: 'back', yakuTable: null, redDora: null, dora: null, continuation: null, ron: null, abortiveDraws: null, scoring: null,
       riverGaps: true, // 鳴かれた牌・盾牌に置いた牌の跡を河に空白として残す
       ...loadJSON(PREF_KEY, {}),
@@ -230,11 +230,11 @@
     $('setShieldOrientation').value = settings.shieldOrientation === 'front' ? 'front' : 'back';
     $('setShieldOrientation').disabled = !host;
     for (const [id, k] of RED_DORA_INPUTS) {
-      $(id).checked = settings.redDora?.[k] ?? (k === 'redBack');
+      $(id).checked = settings.redDora?.[k] ?? (k !== 'five');
       $(id).disabled = !host;
     }
     for (const [id, k] of DORA_INPUTS) {
-      $(id).checked = settings.dora?.[k] !== false;
+      $(id).checked = settings.dora?.[k] ?? (k === 'kan' || k === 'kanUra');
       $(id).disabled = !host;
     }
     const cont = settings.continuation || { minWinTotal: 8000, maxWinners: 2 };
@@ -1264,7 +1264,9 @@
     $('rpRound').value = String(rp.round);
     $('rpSeek').max = String(total - 1);
     $('rpSeek').value = String(rp.frame);
-    $('rpLabel').textContent = frameLabel();
+    const label = frameLabel();
+    $('rpLabel').textContent = label;
+    $('rpLabel').title = label; // 幅を固定して省略したときも全文を見られる
     $('rpPrev').disabled = rp.round === 0 && rp.frame === 0;
     $('rpNext').disabled = rp.round === rp.paifu.rounds.length - 1 && rp.frame === total - 1;
     $('rpPrevRound').disabled = rp.round === 0;
