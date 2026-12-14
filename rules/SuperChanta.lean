@@ -131,3 +131,11 @@ private def drawLeader (prior : Int) : Table :=
 #guard (drawLeader 1000).phase == .finished && (drawLeader (-1000)).phase == .finished
 #guard (drawLeader (-4000)).phase == .deal
 end SuperChanta
+
+namespace SuperChanta
+-- 24s 666s 888s 222s 發發。和了牌だけを通常の三索（81）と赤三索（80）で比較。
+private def greenCheck (w : Tile) :=
+  evaluate {} [76,84,92,93,94,100,101,102,77,78,79,128,129] [] w
+#guard (greenCheck 81).any fun s => s.awards == [("緑一色",1)]
+#guard (greenCheck 80).any fun s => s.multiples == 0 && s.awards.contains ("赤ドラ",1)
+end SuperChanta

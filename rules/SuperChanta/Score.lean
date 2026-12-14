@@ -56,13 +56,17 @@ def gates (ks : List Kind) :=
   colors.any fun s => ranks.all fun i =>
     ks.count (9*s+i) >= (if i == 0 || i == 8 then 3 else 1)
 
-def limits (c : Context) (r : Reading) (xs before : List Kind) (fixed : Nat) : Awards :=
+/-- 緑一色は実牌で判定する。三索のうち赤三索は使えない。 -/
+def green (t : Tile) := !red t && [19,20,21,23,25,32].contains (kind t)
+
+def limits (c : Context) (r : Reading) (tiles : List Tile) (before : List Kind) (fixed : Nat) : Awards :=
+  let xs := tiles.map kind
   let ts := (r.groups.filter (!·.run)).map (·.k)
   let waves := (r.groups.filter (·.run)).map (·.k)
   let pure := fixed == 0 && gates before
   let start := award (if c.seat == 27 then "天和" else "地和") (c.first && c.draw && !c.replacement)
   let common := award "字一色" (xs.all honor) ++
-    award "緑一色" (xs.all fun k => [19,20,21,23,25,32].contains k) ++
+    award "緑一色" (tiles.all green) ++
     award "清老頭" (xs.all fun k => outside k && !honor k)
   start ++ match r.form with
   | .orphans => [("国士無双",1)]
@@ -149,7 +153,7 @@ def Score.key (s : Score) := [s.basic,s.multiples,s.han,s.fu]
 def score (c : Context) (hand : List Tile) (ms : List Meld) (w : Tile) (r : Reading) : Option Score :=
   let allTiles := w :: (hand ++ ms.flatMap Meld.tiles)
   let xs := allTiles.map kind
-  let ys := limits c r xs (hand.map kind) ms.length
+  let ys := limits c r allTiles (hand.map kind) ms.length
   if !ys.isEmpty then some ⟨ys,8000 * total ys,total ys,0,0⟩ else
   let closed := ms.all (!·.g.exposed)
   let regular := situation c ++ composition xs closed ++

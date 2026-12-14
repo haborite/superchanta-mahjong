@@ -1108,3 +1108,23 @@ test('純カラは手牌内の4枚使いでも副露を含む4枚使いでも待
   e._exhaustiveDraw();
   assert.equal(e.result.tenpai[0], true);
 });
+
+test('緑一色は通常の三索なら成立し、和了牌・手牌・副露に赤三索があれば成立しない', () => {
+  const redThree = { ...P('3s')[0], isRedDora: true };
+  const rest = P('666888222s66z');
+  const check = (hand13, winTile, melds = []) => evaluateWin({
+    hand13, winTile, melds, ctx: { seatWind: 2, roundWind: 1 },
+  });
+  const hand = [...rest, ...P('24s')];
+  assert.equal(hanOf(check(hand, P('3s')[0]), '緑一色'), 'Y1');
+  const chi = M('chi', '234s');
+  chi.tiles[1] = redThree;
+  for (const result of [
+    check(hand, redThree),
+    check([...rest, ...P('2s'), redThree], P('4s')[0]),
+    check(rest.slice(0, -1), rest.at(-1), [chi]),
+  ]) {
+    assert.equal(hanOf(result, '緑一色'), undefined);
+    assert.equal(hanOf(result, '赤ドラ'), 1);
+  }
+});

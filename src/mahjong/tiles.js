@@ -73,6 +73,7 @@ function isDragon(tile) { return tile.type === TYPE_HONOR && tile.num >= 5; }
 
 // Green tiles for Ryuuiisou
 function isGreen(tile) {
+  if (tile.isRedDora) return false; // 赤三索は緑一色に使えない
   if (tile.type === TYPE_SOU) return [2, 3, 4, 6, 8].includes(tile.num);
   if (tile.type === TYPE_HONOR) return tile.num === DRAGON_HATSU;
   return false;
