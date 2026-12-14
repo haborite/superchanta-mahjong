@@ -1,6 +1,6 @@
 # スーパーチャンタ麻雀（超帯么九麻雀）
 
-[ブラウザで遊ぶ](https://superchanta.haborite.com/) · [公式ルール仕様書（Lean 4）](rules/README.md) · [Ludii 版](ludii/README.md) · [開発・検証](#開発と検証)
+[ブラウザで遊ぶ](https://superchanta.haborite.com/) · [公式ルール仕様書（Lean 4）](rules/README.md) · [Ludii 版](ludii/README.md) · [外部接続・強化学習](docs/websocket.md) · [開発・検証](#開発と検証)
 
 4人打ちの立直麻雀です。混全帯么九（チャンタ）は門前で4翻、純全帯么九（ジュンチャン）は6翻。鳴いてもそれぞれ3翻、5翻あります。
 
@@ -327,6 +327,20 @@
 - その局で1人でも和了していれば、**親が和了者に含まれる場合だけ連荘**します。続行後に流局しても同じです。
 - 誰も和了せずに流局した場合は、親がテンパイなら連荘します。
 - 連荘なら本場を1つ増やします。親が交代するときは次席が親になり、0本場に戻ります。
+
+## 外部クライアントで連続対局する
+
+リポジトリ直下で `npm ci` のあと、`npm run training` で学習専用サーバーを起動します。接続先は `ws://127.0.0.1:8793/` です。通常のWeb対局とは別に、シード指定・高速NPC・時間無制限・合法手一覧・対局途中のリセットが使えます。
+
+別の端末から次のコマンドで4席を操作し、10対局分の観測・行動・報酬と牌譜を保存できます。
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r examples/requirements.txt
+.venv/bin/python examples/selfplay.py --games 10 --seed 7 --output runs/demo
+```
+
+[通信仕様書](docs/websocket.md)と[Pythonサンプル](examples/selfplay.py)を参照してください。起動中のサーバーでは [GET /api/v1](http://127.0.0.1:8793/api/v1) から仕様書とサンプルの配信先を確認できます。
 
 ## 開発と検証
 

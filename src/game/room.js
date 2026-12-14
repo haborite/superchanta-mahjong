@@ -3,6 +3,9 @@
 
 const { v4: uuidv4 } = require('uuid');
 const { sanitizeDora, SuperChantaEngine, ABORTIVE_DRAW_KEYS } = require('./engine');
+const { randomInt } = require('node:crypto');
+const { createSeededRandom } = require('../util/seeded-random');
+const { legalActions } = require('./training');
 const { decide } = require('./npc');
 const { SCORING_MODES } = require('./evaluator');
 const { sanitizeYakuTable, YAKU_DEFS, defaultYakuTable } = require('./yaku-table');
@@ -103,10 +106,12 @@ function engineSettings(settings) {
 }
 
 class SuperChantaRoom {
-  constructor(roomId, hostName, settings = {}) {
+  constructor(roomId, hostName, settings = {}, training = false) {
+    this.training = training;
+    this.gameId = null;
     this.id = roomId;
     this.gameType = 'superchanta';
-    this.settings = sanitizeSuperChantaSettings(settings);
+    this.settings = this._settings(settings);
     this.slots = [
       { name: hostName, ws: null, isNpc: false, idx: 0, connected: false, reconnectToken: uuidv4() },
       null, null, null,
@@ -139,11 +144,36 @@ class SuperChantaRoom {
     }
   }
 
-  startGame() {
-    if (this.game && this.game.state !== 'game_over') return false;
+  _settings(raw) {
+    const settings = sanitizeSuperChantaSettings(raw || {});
+    if (this.training) settings.time.unlimited = true;
+    return settings;
+  }
+
+  dispose() {
+    for (const t of Object.values(this._npcTimers)) {
+      if (this.training) clearImmediate(t.timer);
+      else clearTimeout(t.timer);
+    }
+    this._npcTimers = {};
     if (this.game) this.game.dispose();
+    this.game = null;
+    this.gameId = null;
+  }
+
+  startGame(seed, reset = false) {
+    if (this.inGame && !(this.training && reset)) return false;
+    this.dispose();
     if (!this.isFull) this.fillWithNpcs();
-    this.game = new SuperChantaEngine(this.slots.map(s => s.name), engineSettings(this.settings));
+    const options = engineSettings(this.settings);
+    if (this.training) {
+      this.seed = seed ?? randomInt(1, 0x100000000);
+      options.random = createSeededRandom(this.seed);
+      options.autoDiscardDelayMs = 0;
+    }
+    this.gameId = uuidv4();
+    this.game = new SuperChantaEngine(this.slots.map(s => s.name), options);
+    if (this.training) this.game.paifu.seed = this.seed;
     this.game.onUpdate = () => this._scheduleFlush();
     this.game.start();
     return true;
@@ -152,33 +182,62 @@ class SuperChantaRoom {
   get inGame() { return !!this.game && this.game.state !== 'game_over'; }
 
   handlePlayerAction(playerIdx, action) {
+    const error = (code, message) => this._send(playerIdx, {
+      type: 'error', code, message, gameId: this.gameId, promptSeq: this.game?.promptSeq,
+    });
+    const control = ['start_game', 'restart', 'reset', 'back_to_room', 'update_settings'].includes(action.type);
+    if (control && playerIdx !== 0) return error('host_only', 'ホスト専用の操作です');
+    if (!this.training && (action.seed !== undefined || action.type === 'reset')) {
+      return error('training_only', '学習サーバー専用の操作です');
+    }
+    if (action.type === 'start_game' || action.type === 'restart' || action.type === 'reset') {
+      if (action.seed !== undefined && (!Number.isInteger(action.seed) || action.seed < 1 || action.seed > 0xffffffff)) {
+        return error('invalid_seed', 'seed は1〜4294967295の整数です');
+      }
+      if (action.type === 'start_game') {
+        if (this.inGame || (this.training && this.game)) return error('invalid_state', '対局はすでに開始されています');
+      } else {
+        if (!this.game || (action.type === 'restart' && this.inGame)) return error('invalid_state', '再戦できません');
+        if ((this.training || action.gameId !== undefined) && action.gameId !== this.gameId) {
+          return error('stale_game', '対局IDが一致しません');
+        }
+      }
+      this.startGame(action.seed, action.type === 'reset');
+      return;
+    }
     if (action && action.type === 'update_settings') {
-      if (playerIdx !== 0 || this.inGame) return;
-      this.settings = sanitizeSuperChantaSettings(action.settings);
+      if (this.inGame) return error('invalid_state', '対局中です');
+      this.settings = this._settings(action.settings);
       this.broadcastLobby();
       return;
     }
-    if (!this.game) return;
-    if (action && action.type === 'get_paifu') {
-      // 牌譜は全員の手牌を含むので、対局が終わってから渡す
-      if (this.game.state === 'game_over') this._send(playerIdx, { type: 'paifu', you: playerIdx, paifu: this.game.paifu });
+    if (!this.game) return error('invalid_state', '対局がありません');
+    if ((this.training || action.gameId !== undefined) && action.gameId !== this.gameId) {
+      return error('stale_game', '対局IDが一致しません');
+    }
+    if (action.type === 'get_paifu') {
+      if (this.inGame) return error('invalid_state', '牌譜は終局後に取得できます');
+      return this._send(playerIdx, { type: 'paifu', gameId: this.gameId, you: playerIdx, paifu: this.game.paifu });
+    }
+    if (action.type === 'back_to_room') {
+      if (this.inGame) return error('invalid_state', '対局中です');
+      this.dispose();
+      this.slots = this.slots.map(slot => (slot && slot.isNpc ? null : slot));
+      this.broadcastLobby();
       return;
     }
-    if (action && action.type === 'restart') {
-      if (playerIdx === 0 && this.game.state === 'game_over') this.startGame();
-      return;
+    if ((this.training || action.promptSeq !== undefined) && action.promptSeq !== this.game.promptSeq) {
+      return error('stale_prompt', '行動要求が更新されています');
     }
-    if (action && action.type === 'back_to_room') {
-      if (playerIdx === 0 && this.game.state === 'game_over') {
-        this.game.dispose();
-        this.game = null;
-        this.slots = this.slots.map(slot => (slot && slot.isNpc ? null : slot));
-        this.broadcastLobby();
+    if (this.training) {
+      const options = this.game.getActions(playerIdx);
+      if (!options || options.auto) return error('not_requested', '応答待ちではありません');
+      if ((options.kind === 'result') !== (action.type === 'result_ready')) {
+        return error('invalid_action', '現在の行動要求と一致しません');
       }
-      return;
     }
     const res = this.game.handleAction(playerIdx, action);
-    if (!res.ok) this._send(playerIdx, { type: 'error', message: res.error });
+    if (!res.ok) error('invalid_action', res.error);
   }
 
   reconnect(playerIdx, reconnectToken, ws) {
@@ -193,7 +252,10 @@ class SuperChantaRoom {
   }
 
   disconnect(playerIdx) {
-    if (this.slots[playerIdx]) this.slots[playerIdx].connected = false;
+    const slot = this.slots[playerIdx];
+    if (!slot) return;
+    slot.connected = false;
+    slot.ws = null;
     // 切断中の人のせいで局の結果画面が止まらないようにする
     if (this.game && this.game.state === 'result') this.game.handleAction(playerIdx, { type: 'result_ready' });
     this._scheduleFlush();
@@ -201,7 +263,7 @@ class SuperChantaRoom {
 
   lobbyMessage() {
     return {
-      type: 'lobby',
+      type: 'lobby', training: this.training,
       roomId: this.id,
       settings: this.settings,
       yakuDefs: YAKU_DEFS,
@@ -235,10 +297,16 @@ class SuperChantaRoom {
   }
 
   _stateMessage(i) {
+    const view = this.game.getView(i);
+    if (this.training) {
+      view.legalActions = legalActions(view.actions);
+      delete view.yakuTable; // Already sent in the lobby.
+      if (view.state === 'game_over') view.seed = this.seed;
+    }
     return {
       type: 'state',
       roomId: this.id,
-      view: this.game.getView(i),
+      gameId: this.gameId, training: this.training, view,
       connected: this.slots.map(s => !!(s && (s.isNpc || s.connected))),
       isNpc: this.slots.map(s => !!(s && s.isNpc)),
     };
@@ -252,8 +320,7 @@ class SuperChantaRoom {
     const key = `${i}:${seq}`;
     if (this._npcTimers[i] && this._npcTimers[i].key === key) return;
     if (this._npcTimers[i]) clearTimeout(this._npcTimers[i].timer);
-    const delay = actions.kind === 'result' ? 200 : NPC_DELAY_MS + Math.random() * 400;
-    const timer = setTimeout(() => {
+    const act = () => {
       delete this._npcTimers[i];
       if (this.game !== game || game.promptSeq !== seq) return;
       let action;
@@ -274,7 +341,9 @@ class SuperChantaRoom {
         console.error('[superchanta] npc action rejected', action, res.error);
         fallback();
       }
-    }, delay);
+    };
+    const timer = this.training ? setImmediate(act)
+      : setTimeout(act, actions.kind === 'result' ? 200 : NPC_DELAY_MS + Math.random() * 400);
     this._npcTimers[i] = { key, timer };
   }
 
