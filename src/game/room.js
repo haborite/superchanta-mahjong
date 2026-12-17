@@ -7,6 +7,7 @@ const { randomInt } = require('node:crypto');
 const { createSeededRandom } = require('../util/seeded-random');
 const { legalActions } = require('./training');
 const { decide } = require('./npc');
+const ai = require('../ai');
 const { SCORING_MODES } = require('./evaluator');
 const { sanitizeYakuTable, YAKU_DEFS, defaultYakuTable } = require('./yaku-table');
 
@@ -320,12 +321,27 @@ class SuperChantaRoom {
     const key = `${i}:${seq}`;
     if (this._npcTimers[i] && this._npcTimers[i].key === key) return;
     if (this._npcTimers[i]) clearTimeout(this._npcTimers[i].timer);
-    const act = () => {
+    const stale = () => this.game !== game || game.promptSeq !== seq;
+    // Outside training, the trained model plays the NPC seats; it thinks during the display delay.
+    let aiChoice = null;
+    if (!this.training && actions.kind !== 'result' && ai.enabled()) {
+      aiChoice = ai.decide(game, i);
+      aiChoice.catch(() => {});
+    }
+    const act = async () => {
       delete this._npcTimers[i];
-      if (this.game !== game || game.promptSeq !== seq) return;
+      if (stale()) return;
       let action;
+      if (aiChoice) {
+        try {
+          action = await aiChoice;
+        } catch (e) {
+          console.error('[superchanta] ai decide failed, using the rule-based NPC:', e.message);
+        }
+        if (stale()) return;
+      }
       try {
-        action = decide(game, i);
+        if (!action) action = decide(game, i);
       } catch (e) {
         console.error('[superchanta] npc decide failed', e);
       }

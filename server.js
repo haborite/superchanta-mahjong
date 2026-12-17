@@ -143,3 +143,8 @@ function normalizePlayerName(value, fallback) {
 server.listen(port, host, () => {
   console.log(`スーパーチャンタ麻雀${training ? '学習' : ''}サーバー起動: http://${host || 'localhost'}:${server.address().port}`);
 });
+if (!training) {
+  const ai = require('./src/ai');
+  if (ai.enabled()) ai.warmup();
+  else console.log('[ai] disabled: NPC seats use the rule-based NPC');
+}
